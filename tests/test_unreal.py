@@ -144,6 +144,26 @@ def test_a_wrong_key(write: Write) -> None:
     assert (problem.code, problem.line) == ("wrong-key", 3) and "did you mean `hello`?" in problem.message
 
 
+def test_texts_that_are_still_in_the_code(write: Write) -> None:
+    """Nobody has to move them before the first translation. No table is needed for them."""
+    found = look(write, '''#define LOCTEXT_NAMESPACE "Dialogue"
+Say(LOCTEXT("hello", "What do"
+    " you want?"), LOCTEXT("ask", "An axe."), LOCTEXT("other", "Not in the graph."));
+#undef LOCTEXT_NAMESPACE
+#define LOCTEXT_NAMESPACE "Yard"
+Say(LOCTEXT("dog", "A dog barks."), NSLOCTEXT("Dialogue", "answer", "Za\\u017c\u00f3\u0142\u0107 g\u0119\u015bl\u0105 ja\u017a\u0144. \u4f60\u597d\u3002"));
+''')
+    assert [(problem.code, problem.line, problem.id) for problem in found.problems] == [("other-text", 3, "ask")]
+    assert found.plain == ["hello", "ask", "answer", "Yard/dog"] and found.unused == ["leave", "thanks"]
+
+
+def test_a_table_outside_of_content(write: Write) -> None:
+    root = write(exporting(code="../Source", string_tables="exports"), scene())
+    write_text(root.parent / "Source" / "Words.cpp", 'Say(LOCTABLE("Dialogue", "hello"));')
+    problem, = look_at_code(Project.read(root)).problems
+    assert problem.code == "outside-content" and "LOCTABLE_FROMFILE" not in problem.message
+
+
 @pytest.mark.parametrize("code", ["", 'LOCTABLE_FROMFILE_GAME("Dialogue", "Dialogue", "Words/Dialog.csv");'])
 def test_a_table_that_nobody_loads(write: Write, code: str) -> None:
     problems = look(write, code).problems

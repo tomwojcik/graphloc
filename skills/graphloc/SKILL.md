@@ -13,6 +13,8 @@ You translate. A small Python tool does everything that must be exact: it hands 
 
     python "<folder of this SKILL.md>/scripts/run.py"
 
+If there is no `python`, try `python3`, and on Windows `py`.
+
 Run it in the user's project. It finds `graphloc.json` there, or in `loc`. Every command has `--help` and `--json`.
 
 ## Rules
@@ -52,7 +54,7 @@ The language codes are under `languages` in `graphloc.json`. If the language tha
 7. **Second look:** the same loop as in steps 3 to 6, with `graphloc next --lang <code> --review`, until exit code 3. Here the lines with `"review": true` are yours. Go through the questions at the end of [references/translation.md](references/translation.md). A line that is right goes into the answer with only its `id`, and then counts as reviewed. A `text` replaces the old one, and counts as reviewed too.
 
    If you can start another agent with a fresh context and there are more than about ten lines, let it do this step. Give it this skill, the language, these rules, and what you decided for the whole language, such as how people address each other. Don't defend single lines: your notes are in the packet. Ask it which lines it changed: `apply` prints them as `changed`.
-8. If `graphloc.json` has `unreal`, run `graphloc export`. It writes the files for the game. What Unreal needs then, and what an error means, is in [references/unreal.md](references/unreal.md).
+8. If `graphloc.json` has `unreal`, run `graphloc export`. It writes the files for the game. Exit code 1 means that something doesn't fit, such as a text that is different in the C++. What to do then, and what Unreal needs after every export, is in [references/unreal.md](references/unreal.md).
 9. Report to the user (below).
 
 If you are interrupted, just start again at step 1. `next` goes on where you stopped.
@@ -93,8 +95,16 @@ Short, in the user's language:
 - Locked lines whose source text has changed.
 - What you decided for the whole language, such as how people address each other. Suggest it for `style` in `graphloc.json`, so that it also counts next time.
 - Names and special words that you had to decide, because the glossary doesn't have them or has no translation for this language. Suggest them for `glossary`.
-- What still has to happen until the game shows it, such as gathering and packaging in Unreal.
+- What still has to happen until the game shows it. For Unreal: the command that reads the files in, with the paths of this game, and packaging.
 
 ## A new project
 
-`graphloc init` creates the folder `loc` with an example. The files in `loc/schemas` explain every field. Write scenes only from texts that the user has, one file for each conversation, and run `graphloc check` after each. Fill in `speaker`, `listener`, `context` and `requires` from the game itself. If you don't know something, ask instead of guessing: the translation depends on it.
+`graphloc init` creates the folder `loc` with an example. The files in `loc/schemas` explain every field.
+
+Before the user's own texts go in:
+- **Remove the example,** unless the user wants to keep it: its scene, and everything in `graphloc.json` that belongs to it (characters, flags, glossary, `style`, `brief`). Ask which languages the user wants, and whether anybody there can read them: `"back_translation": false` is for those. If the example was translated, run `graphloc clean`. If it was exported, delete those files too. This one time you needn't ask the user about `clean`.
+- **If the game is made with Unreal,** set `unreal` in `graphloc.json` as [references/unreal.md](references/unreal.md) says. The paths of the example are only for trying it out: Unreal doesn't look there.
+
+Write scenes only from texts that the user has, one file for each conversation, and run `graphloc check` after each. If a text has a key already, that is its ID, with its namespace in front: `LOCTEXT("Hello", ...)` in the namespace `Smith` is `Smith/Hello`. The ID can be just `Hello` if `unreal.namespace` is `Smith`.
+
+Fill in `brief`, `scene`, the characters with `gender`, `age` and `voice`, and each line's `speaker`, `listener`, `context` and `requires` from the game itself. `requires` is for what must have happened. What must not have happened goes into `context`. If you don't know something, ask instead of guessing: the translation depends on it.

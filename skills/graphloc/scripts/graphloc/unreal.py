@@ -24,6 +24,10 @@ msgstr ""
 '''
 _USED = re.compile(r'\bLOCTABLE\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)')
 _LOADED = re.compile(r'\bLOCTABLE_FROMFILE_GAME\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)')
+_STRING = r'"(?:[^"\\]|\\.)*"'
+_PLAIN = re.compile(rf'\b(?:NSLOCTEXT\(\s*"([^"]*)"\s*,|LOCTEXT\()\s*"([^"]+)"\s*,\s*({_STRING}(?:\s*{_STRING})*)\s*\)')
+_NAMESPACE = re.compile(r'^\s*#\s*define\s+LOCTEXT_NAMESPACE\s+"([^"]*)"', re.M)
+_SIGN = re.compile(r"\\(?:u([0-9a-fA-F]{4})|(.))")
 
 
 @dataclass
@@ -122,6 +126,8 @@ class Code:
     """What the game's C++ says about the lines."""
 
     problems: list[Problem] = field(default_factory=list)
+    plain: list[str] = field(default_factory=list)
+    """Lines whose text is still in the code. The .po works for them, too, as long as it is the same text."""
     unused: list[str] = field(default_factory=list)
     """Lines that it never names. It may put their keys together while it runs."""
 
@@ -130,7 +136,7 @@ def look_at_code(project: Project) -> Code:
     """A wrong key compiles without a word, and the player reads `MISSING STRING TABLE ENTRY`."""
     result = Code()
     where = project.setting("unreal")
-    if not where.get("code") or not where.get("string_tables"):
+    if not where.get("code"):
         return result
     folder = project.root / where["code"]
     if not folder.is_dir():
@@ -138,18 +144,10 @@ def look_at_code(project: Project) -> Code:
         return result
     texts = {file: file.read_text(encoding="utf-8-sig", errors="replace") for file in sorted(folder.rglob("*")) if file.suffix in (".cpp", ".h", ".inl")}
     loaded = {match[1]: (match[2], match[3]) for text in texts.values() for match in _LOADED.finditer(text)}
-
-    lines = {project.full_id(place.id): place.id for place in project.places()}
+    lines = {project.full_id(place.id): place.node for place in project.places() if place.node}
     namespaces = {name.split("/")[0] for name in lines}
-    for namespace in sorted(namespaces):
-        table = (project.root / where["string_tables"] / f"{namespace}.csv").resolve().as_posix()
-        if not any(its_namespace == namespace and table.endswith("/" + path) for its_namespace, path in loaded.values()):
-            path = table.rpartition("/Content/")[2]
-            result.problems.append(Problem(
-                "error", "table-not-loaded", f"never loads `{namespace}.csv`. At the start of the module's StartupModule: "
-                f'LOCTABLE_FROMFILE_GAME("{namespace}", "{namespace}", "{path}");', folder,
-            ))
-    used = set()
+
+    used, plain = set(), set()
     for file, text in texts.items():
         for match in _USED.finditer(text):
             namespace = loaded.get(match[1], (match[1], ""))[0]
@@ -160,5 +158,44 @@ def look_at_code(project: Project) -> Code:
                 result.problems.append(Problem(
                     "error", "wrong-key", f"names `{match[2]}`, which isn't in the graph{suggest(match[2], others)}", file, line_at(text, match.start()),
                 ))
-    result.unused = [own_id for name, own_id in lines.items() if name not in used]
+        for name, says, start in _plain_texts(text):
+            if name in lines:
+                plain.add(name)
+                if says != lines[name].text:
+                    result.problems.append(Problem(
+                        "error", "other-text", f"says {says!r}, but the graph says {lines[name].text!r}. The player reads what is here, and no translation. "
+                        "Make them the same, or take the text out of the code with LOCTABLE", file, line_at(text, start), lines[name].id,
+                    ))
+    if tables := where.get("string_tables"):
+        by_table, by_text = ({name.split("/")[0] for name in names} for names in (used, plain))
+        needed = sorted(namespace for namespace in namespaces if namespace in by_table or namespace not in by_text)
+        result.problems += _tables_not_loaded((project.root / tables).resolve().as_posix(), needed, set(loaded.values()), folder)
+    result.plain = [node.id for name, node in lines.items() if name in plain]
+    result.unused = [node.id for name, node in lines.items() if name not in used | plain]
     return result
+
+
+def _plain_texts(code: str) -> Iterator[tuple[str, str, int]]:
+    """Every LOCTEXT and NSLOCTEXT: namespace and key, what it says, and where."""
+    defined = [(match.start(), match[1]) for match in _NAMESPACE.finditer(code)]
+    for match in _PLAIN.finditer(code):
+        namespace = match[1] or next((name for start, name in reversed(defined) if start < match.start()), "")
+        yield f"{namespace}/{match[2]}", "".join(_SIGN.sub(_sign, part[1:-1]) for part in re.findall(_STRING, match[3])), match.start()
+
+
+def _sign(match: re.Match[str]) -> str:
+    return chr(int(match[1], 16)) if match[1] else {"n": "\n", "t": "\t", "r": "\r"}.get(match[2], match[2])
+
+
+def _tables_not_loaded(tables: str, namespaces: list[str], loaded: set[tuple[str, str]], code: Path) -> Iterator[Problem]:
+    if namespaces and "/Content/" not in tables + "/":
+        yield Problem("error", "outside-content", "isn't below the game's folder `Content`, and Unreal finds String Tables only there. "
+                                                  "Change `unreal.string_tables`, such as to `../Content/Words`", Path(tables))
+        return
+    for namespace in namespaces:
+        table = f"{tables}/{namespace}.csv"
+        if not any(its_namespace == namespace and table.endswith("/" + path) for its_namespace, path in loaded):
+            yield Problem(
+                "error", "table-not-loaded", f"never loads `{namespace}.csv`. At the start of the module's StartupModule: "
+                f'LOCTABLE_FROMFILE_GAME("{namespace}", "{namespace}", "{table.rpartition("/Content/")[2]}");', code,
+            )

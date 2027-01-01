@@ -73,7 +73,7 @@ def test_warnings_are_not_errors(skill: Path, write: Write) -> None:
 
 def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
     """Every command of the loop in a process of its own, and nothing but files and exit codes between them."""
-    run(skill, tmp_path, "init")
+    assert b'run.py" check' in run(skill, tmp_path, "init").stdout
     for turn, task in enumerate([["--lines", "3"], [], ["--review"]]):
         result = run(skill, tmp_path, "next", "--lang", "pl", "--json", *task)
         assert result.returncode == 0 and result.stdout.isascii()
@@ -91,6 +91,7 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
         assert (result.returncode, result.stderr) == (0, b"")
     assert run(skill, tmp_path, "next", "--lang", "pl").returncode == run(skill, tmp_path, "next", "--lang", "pl", "--review").returncode == 3
     assert not list((tmp_path / "loc" / "work").rglob("*.json"))
+    assert not list(skill.rglob("__pycache__"))      # the skill lies in somebody's repository
 
     result = run(skill, tmp_path, "mark", "approved", "--lang", "pl", "--scene", "miller_arrives")
     assert result.returncode == 0 and b"5 lines marked as approved" in result.stdout
@@ -115,6 +116,26 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
     assert b"zh-Hans: 0 lines. The player reads the source text of 5 more: 5 missing, 0 out of date" in result.stdout
     told = json.loads(run(skill, tmp_path, "export", "--check", "--json").stdout)
     assert told["ok"] and told["outdated"] == [] and told["languages"]["pl"] == {"ready": 5, "missing": 0, "stale": 0}
+
+
+def test_a_game_whose_code_stays_as_it_is(skill: Path, write: Write) -> None:
+    its_scene, its_settings = scene(), settings() | {"unreal": {"po": "../Content/{lang}.po", "code": "../Source"}}
+    its_scene["nodes"] = its_scene["nodes"][:1] + [{"id": "ask", "speaker": "player", "text": "A sword."}]
+    its_scene["nodes"][0]["next"] = ["ask"]
+    del its_settings["flags"]
+    root = write(its_settings, its_scene)
+    (root / "translations" / "pl").mkdir(parents=True)
+    entry = {"source": "A sword.", "text": "Miecz."}
+    (root / "translations" / "pl" / "forge.json").write_text(
+        json.dumps({"schema_version": 1, "scene": "forge", "language": "pl", "entries": {"ask": entry}}), encoding="utf-8")
+    source = root.parent / "Source" / "Forge.cpp"
+    source.parent.mkdir()
+    source.write_text('#define LOCTEXT_NAMESPACE "Dialogue"\nSay(LOCTEXT("ask", "A sword."));', encoding="utf-8")
+    result = run(skill, root, "export")
+    assert result.returncode == 0 and b"1 line with the text in the code" in result.stdout and b"Unreal has to read these files in" in result.stdout
+    source.write_text('#define LOCTEXT_NAMESPACE "Dialogue"\nSay(LOCTEXT("ask", "An axe."));', encoding="utf-8")
+    result = run(skill, root, "export")
+    assert result.returncode == 1 and b"[other-text]" in result.stdout and b"Unreal has to" not in result.stdout
 
 
 @pytest.mark.parametrize(("arguments", "code", "message"), [

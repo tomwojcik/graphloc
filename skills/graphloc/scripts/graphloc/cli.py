@@ -117,8 +117,14 @@ def _init(options: argparse.Namespace) -> int:
         return FINE
     for file, result in done:
         print(f"{result:8} {_name(file)}")
-    print("\nNow run: graphloc check")
+    print(f"\nNow run: {_command()} check")
     return FINE
+
+
+def _command() -> str:
+    """How this program was started, so that one can type it again."""
+    started = Path(sys.argv[0])
+    return f'{Path(sys.executable).stem} "{started.as_posix()}"' if started.suffix == ".py" else "graphloc"
 
 
 def _root(options: argparse.Namespace) -> Path:
@@ -364,12 +370,12 @@ def _export(options: argparse.Namespace) -> int:
             "ok": fine, "written" if not options.check else "outdated": [_name(file) for file in changed],
             "languages": {language: {"ready": each.ready, "missing": each.missing, "stale": each.stale} for language, each in result.languages.items()},
             "problems": [{"code": each.code, "file": _name(each.file), "line": each.line, "id": each.id, "message": each.message} for each in problems],
-            "not_in_code": code.unused,
+            "text_still_in_code": code.plain, "not_in_code": code.unused,
         })
         return FINE if fine else PROBLEMS
-    for problem in problems:
-        print(_told(problem))
     if result.problems:
+        for problem in problems:
+            print(_told(problem))
         print("Nothing was written.")
         return PROBLEMS
     for file in result.files:
@@ -378,7 +384,15 @@ def _export(options: argparse.Namespace) -> int:
         rest = each.missing + each.stale
         print(f"{language}: {_count(each.ready, 'line')}" + (
             f". The player reads the source text of {rest} more: {each.missing} missing, {each.stale} out of date" if rest else ""))
+    if code.plain:
+        print(f"  {_count(len(code.plain), 'line')} with the text in the code, as LOCTEXT. That works as long as both say the same")
     _print_some("not named in the code", code.unused)
+    if code.problems:
+        print("\nThe files are right, but the game's code doesn't fit them yet:")
+        for problem in code.problems:
+            print(_told(problem))
+    elif changed and not options.check:
+        print("\nUnreal has to read these files in before the game shows them: gather, import, compile. See references/unreal.md")
     return FINE if fine else PROBLEMS
 
 

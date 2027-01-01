@@ -7,6 +7,11 @@ How the lines get from the graph into an Unreal game. Tested with Unreal 5.9.
 
 The game shows the source text for every line that isn't translated or whose source text has changed.
 
+There are two ways, and a game can use both at once:
+
+- **The text stays in the C++,** as `LOCTEXT` or `NSLOCTEXT`. Only the translations come from graphloc. Nothing in the C++ changes, but a changed text has to be changed in both places: if they differ, the player reads the one from the C++, and no translation. `export` finds that.
+- **The C++ has only the key,** as `LOCTABLE`. The text comes from the graph, too, as a String Table. Better in the long run.
+
 ## Settings in graphloc.json
 
 ```json
@@ -18,11 +23,11 @@ The game shows the source text for every line that isn't translated or whose sou
 }
 ```
 
-Paths start at the folder of `graphloc.json`. The ID of a line is its key in Unreal. `Guards/Hello_1` has the namespace `Guards` and the key `Hello_1`. An ID without a slash gets the `namespace` from here. With `code`, `export` also looks for keys in the C++ that the graph doesn't have.
+Paths start at the folder of `graphloc.json`. `po` and `string_tables` must be below the game's folder `Content`, or Unreal doesn't find the files. The ID of a line is its key in Unreal. `Guards/Hello_1` has the namespace `Guards` and the key `Hello_1`. An ID without a slash gets the `namespace` from here. With `code`, `export` also compares the C++ with the graph.
 
 ## Once for each game
 
-These are changes in the game, so make them only if the user wants you to.
+These are changes in the game, so make them only if the user wants you to. If all texts stay in the C++, leave out `string_tables` in the settings, steps 1 and 2, and the row with `Words` in step 3.
 
 **1. Load the tables** at the start of `StartupModule` of the game's module, before anything reads a line. One row for each namespace, always with the same name three times:
 
@@ -105,10 +110,14 @@ To see a language: start the game with `-culture=pl`.
 
 ## Errors of `export`
 
+`foreign-file` and `backslash` stop the export. With the others the files are written, but the C++ doesn't fit them yet.
+
 | Code | What to do |
 |---|---|
 | `wrong-key` | The C++ names a key that the graph doesn't have. It compiles, and the player reads `MISSING STRING TABLE ENTRY`. Correct the key, or add the line |
 | `table-not-loaded` | The row for `StartupModule` is in the message |
+| `outside-content` | Change `string_tables` to a folder below `Content` |
+| `other-text` | A `LOCTEXT` in the C++ and the graph say different things. Ask the user which is right, or use `LOCTABLE` |
 | `foreign-file` | The `.po` comes from somebody else. It may hold translations that exist nowhere else, so ask the user before you move it away |
 | `backslash` | Write a real line break. Unreal reads `\n` as one anyway, but can't keep a backslash |
 
