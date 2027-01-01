@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "graphloc scene",
+  "description": "One conversation in the source language, as a graph.",
+  "type": "object",
+  "required": ["id", "scene", "nodes"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "id": {"description": "The same as the name of the file without .json.", "type": "string", "pattern": "^[^\\s/]+$", "patternErrorMessage": "must be one word without spaces or slashes"},
+    "scene": {"description": "Where and when it is, who is there, what is going on and what somebody hides.", "$ref": "#/$defs/words"},
+    "start": {
+      "description": "Where the scene can begin. Without it: every line that nothing leads to.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"$ref": "#/$defs/id"}
+    },
+    "nodes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/node"}}
+  },
+  "$defs": {
+    "words": {"type": "string", "pattern": "\\S", "patternErrorMessage": "must not be empty"},
+    "id": {
+      "description": "Unique in the whole game, and the key in the engine. May name its namespace first: Guards/Hello_1.",
+      "type": "string",
+      "pattern": "^[^\\s/]+(/[^\\s/]+)?$",
+      "patternErrorMessage": "must be Key or Namespace/Key, without spaces"
+    },
+    "node": {
+      "type": "object",
+      "required": ["id", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"description": "line: somebody says it. choice: the player picks it, so keep it short. ui: a label or the name of a thing.", "enum": ["line", "choice", "ui"], "default": "line"},
+        "speaker": {"description": "A key from characters, or narrator. Only ui does without.", "type": "string"},
+        "listener": {"description": "Who is spoken to, if it isn't obvious. It changes the grammar in many languages.", "type": "string"},
+        "text": {"$ref": "#/$defs/words"},
+        "context": {"description": "A note for the translator.", "type": "string"},
+        "requires": {"description": "Flags that must be true for this line.", "type": "array", "uniqueItems": true, "items": {"type": "string"}},
+        "next": {"description": "What can follow. May lead into another scene. Without it the conversation ends here.", "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "max_length": {"description": "The most characters a translation may have. Chinese, Japanese and Korean signs count as two.", "type": "integer", "minimum": 1}
+      },
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "ui"}}},
+      "else": {"required": ["speaker"]}
+    }
+  }
+}

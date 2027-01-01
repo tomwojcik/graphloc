@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+.venv/
+.mypy_cache/
+.pytest_cache/
+build/
+dist/
+
+# Private notes
+DESIGN.md

@@ -1,0 +1,23 @@
+name: "I made a game with graphloc"
+description: "Tell us about your game. It takes a minute."
+title: "Made with graphloc: "
+body:
+  - type: input
+    id: game
+    attributes:
+      label: "What is your game called?"
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: "Where can we see it?"
+      description: "Steam, itch.io or your own page."
+  - type: input
+    id: languages
+    attributes:
+      label: "Which languages did you translate it into?"
+  - type: textarea
+    id: notes
+    attributes:
+      label: "Anything that went well or badly?"

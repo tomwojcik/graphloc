@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "graphloc settings",
+  "description": "graphloc.json: what every scene of the game has in common.",
+  "type": "object",
+  "required": ["schema_version", "source_language", "languages", "brief", "characters"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"description": "The version of this format.", "const": 1},
+    "source_language": {"$ref": "#/$defs/language"},
+    "languages": {
+      "description": "The languages to translate into, by code.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/language"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "style": {"description": "How this language sounds in the game: du or vous, polite forms, what to avoid.", "type": "string"},
+          "back_translation": {"description": "Write a literal translation back into the source language. Turn it off for languages you read.", "type": "boolean", "default": true}
+        }
+      }
+    },
+    "brief": {"description": "The world, the tone and what the player does, in a few sentences. Every packet begins with it.", "$ref": "#/$defs/words"},
+    "characters": {
+      "description": "Everybody who speaks or is spoken to. \"narrator\" exists already.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/words"},
+          "gender": {"description": "varies: the game knows it while it runs. unknown: nobody knows, so avoid it in the text.", "enum": ["male", "female", "neuter", "varies", "unknown"]},
+          "age": {"type": "string"},
+          "voice": {"description": "How they talk.", "type": "string"},
+          "relationships": {
+            "description": "What they think of others, by character.",
+            "type": "object",
+            "additionalProperties": {"$ref": "#/$defs/words"}
+          }
+        }
+      }
+    },
+    "flags": {
+      "description": "Past events that a line can require, each with a sentence that explains it.",
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/name"},
+      "additionalProperties": {"$ref": "#/$defs/words"}
+    },
+    "glossary": {
+      "description": "Words that are always translated the same way.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["term"],
+        "additionalProperties": false,
+        "properties": {
+          "term": {"$ref": "#/$defs/words"},
+          "note": {"type": "string"},
+          "translations": {
+            "type": "object",
+            "propertyNames": {"$ref": "#/$defs/language"},
+            "additionalProperties": {"$ref": "#/$defs/words"}
+          }
+        }
+      }
+    },
+    "placeholders": {
+      "description": "Placeholders that need more than staying as they are, by the name inside the braces.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "note": {"description": "What the game puts there.", "type": "string"},
+          "may_drop": {"description": "A translation may leave it out, such as \"he\" in Polish.", "type": "boolean", "default": false},
+          "only_in_translation": {"description": "The game offers it, although the source text doesn't use it, such as somebody's gender.", "type": "boolean", "default": false}
+        }
+      }
+    },
+    "unreal": {
+      "description": "Where the files for Unreal go. Paths start at the folder of this file.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {"description": "For IDs that don't name one. Without it: Dialogue.", "$ref": "#/$defs/name"},
+        "po": {"description": "One file for each language. {lang} becomes the language's code.", "type": "string", "pattern": "\\{lang\\}", "patternErrorMessage": "must contain {lang}, because each language needs its own file"},
+        "string_tables": {"description": "The folder for the source texts, one CSV file for each namespace.", "$ref": "#/$defs/words"}
+      }
+    }
+  },
+  "$defs": {
+    "words": {"type": "string", "pattern": "\\S", "patternErrorMessage": "must not be empty"},
+    "name": {"type": "string", "pattern": "^[^\\s/]+$", "patternErrorMessage": "must be one word without spaces or slashes"},
+    "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$", "patternErrorMessage": "must be a language code such as pl, pt-BR or zh-Hans"}
+  }
+}

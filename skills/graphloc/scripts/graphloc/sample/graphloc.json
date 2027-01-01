@@ -1,0 +1,35 @@
+{
+  "$schema": "schemas/graphloc.schema.json",
+  "schema_version": 1,
+  "source_language": "en",
+  "languages": {
+    "pl": {"style": "Plain, rough speech. People of the village say \"ty\" to each other.", "back_translation": false},
+    "zh-Hans": {"style": "Plain speech, no internet slang."}
+  },
+  "brief": "A dark medieval village. The player is a doctor during a plague. Serious tone, plain speech, no modern slang.",
+  "characters": {
+    "player": {
+      "name": "The Doctor",
+      "gender": "unknown",
+      "voice": "Calm, short sentences."
+    },
+    "miller": {
+      "name": "The Miller",
+      "gender": "male",
+      "age": "about 50",
+      "voice": "Rough, nervous, speaks plainly.",
+      "relationships": {"player": "Respects and fears the doctor."}
+    }
+  },
+  "flags": {
+    "burned_neighbour_house": "The player burned down the neighbour's house to stop the plague."
+  },
+  "glossary": [
+    {"term": "the sweat", "note": "Local name for the plague", "translations": {"pl": "poty"}}
+  ],
+  "unreal": {
+    "namespace": "Dialogue",
+    "po": "exports/unreal/{lang}/Game.po",
+    "string_tables": "exports/unreal"
+  }
+}

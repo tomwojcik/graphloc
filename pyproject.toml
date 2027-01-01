@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "graphloc"
+description = "Translates branching game dialogue together with an agent"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = []
+dynamic = ["version"]
+
+[project.scripts]
+graphloc = "graphloc.cli:main"
+
+[dependency-groups]
+dev = ["jsonschema", "mypy", "pytest", "types-jsonschema"]
+
+# The skill folder holds the only copy of the code
+[tool.setuptools.packages.find]
+where = ["skills/graphloc/scripts"]
+
+[tool.setuptools.package-data]
+graphloc = ["schemas/*.json", "sample/*", "sample/scenes/*.json"]
+
+[tool.setuptools.dynamic]
+version = {attr = "graphloc.__version__"}
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["skills/graphloc/scripts"]
+
+[tool.mypy]
+strict = true
+mypy_path = "skills/graphloc/scripts"
+files = ["skills/graphloc/scripts", "tests"]

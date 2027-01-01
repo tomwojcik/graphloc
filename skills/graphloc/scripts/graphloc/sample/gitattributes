@@ -1,0 +1,4 @@
+# The same line endings everywhere, so that a second run gives no diff
+*.json text eol=lf
+*.po text eol=lf
+*.csv text eol=lf

@@ -1,0 +1,31 @@
+{
+  "$schema": "../schemas/scene.schema.json",
+  "id": "miller_arrives",
+  "scene": "Night. The miller brings his sick daughter. He's hiding a second case.",
+  "start": ["miller_01"],
+  "nodes": [
+    {
+      "id": "miller_01",
+      "speaker": "miller",
+      "listener": "player",
+      "text": "She's burning up.",
+      "context": "Fever, not fire",
+      "next": ["ask_see", "ask_others"]
+    },
+    {"id": "ask_see", "kind": "choice", "speaker": "player", "text": "Let me see her.", "next": ["miller_02"]},
+    {"id": "ask_others", "kind": "choice", "speaker": "player", "text": "Anyone else sick?", "next": ["miller_02", "miller_03"]},
+    {
+      "id": "miller_02",
+      "speaker": "miller",
+      "text": "It's only her, I swear.",
+      "context": "He's lying"
+    },
+    {
+      "id": "miller_03",
+      "speaker": "miller",
+      "listener": "player",
+      "text": "So you can burn my house too? It isn't the sweat.",
+      "requires": ["burned_neighbour_house"]
+    }
+  ]
+}
