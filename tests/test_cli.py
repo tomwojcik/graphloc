@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Write, scene, settings
+from graphloc.cli import parse
 
 SKILL = Path(__file__).parent.parent / "skills" / "graphloc"
 
@@ -116,6 +117,14 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
     assert b"zh-Hans: 0 lines. The player reads the source text of 5 more: 5 missing, 0 out of date" in result.stdout
     told = json.loads(run(skill, tmp_path, "export", "--check", "--json").stdout)
     assert told["ok"] and told["outdated"] == [] and told["languages"]["pl"] == {"ready": 5, "missing": 0, "stale": 0}
+
+
+def test_lines_may_stand_on_both_sides_of_an_option() -> None:
+    assert parse(["mark", "approved", "--lang", "pl", "one", "two"]).ids == ["one", "two"]
+    assert parse(["mark", "approved", "one", "--lang", "pl", "two"]).ids == ["one", "two"]
+    for wrong in (["mark", "approved", "--lang", "pl", "one", "--nonsense"], ["check", "one"]):
+        with pytest.raises(SystemExit):
+            parse(wrong)
 
 
 def test_a_game_whose_code_stays_as_it_is(skill: Path, write: Write) -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import Write, settings
 from graphloc.check import check
-from graphloc.cli import _parser
+from graphloc.cli import parse
 
 ROOT = Path(__file__).parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -36,4 +36,4 @@ def test_commands_exist() -> None:
     commands = re.findall(r"`python \S+run\.py (\w+)`", README)
     assert commands
     for command in commands:
-        _parser().parse_args([command])
+        parse([command])

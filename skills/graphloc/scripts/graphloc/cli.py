@@ -35,7 +35,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
-    options = _parser().parse_args(arguments)
+    options = parse(arguments)
     try:
         return int(options.run(options))
     except Stop as stop:
@@ -44,6 +44,17 @@ def main(arguments: Sequence[str] | None = None) -> int:
         else:
             print(stop, file=sys.stderr)
         return stop.code
+
+
+def parse(arguments: Sequence[str] | None) -> argparse.Namespace:
+    """In `mark approved --lang pl <id>`, Python 3.11 doesn't see that the ID behind the option belongs to the command."""
+    parser = _parser()
+    options, rest = parser.parse_known_args(arguments)
+    if rest and hasattr(options, "ids") and not any(each.startswith("-") for each in rest):
+        options.ids, rest = [*options.ids, *rest], []
+    if rest:
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
+    return options
 
 
 def _parser() -> argparse.ArgumentParser:

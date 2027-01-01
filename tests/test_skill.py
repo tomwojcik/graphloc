@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from graphloc import schema
-from graphloc.cli import _parser
+from graphloc.cli import parse
 from graphloc.tokens import broken
 
 SKILL = Path(__file__).parent.parent / "skills" / "graphloc"
@@ -47,7 +47,7 @@ def commands() -> list[str]:
 
 @pytest.mark.parametrize("command", commands())
 def test_every_command_exists(command: str) -> None:
-    _parser().parse_args(shlex.split(command))
+    parse(shlex.split(command))
 
 
 def test_the_example_is_a_valid_answer() -> None:
