@@ -13,10 +13,12 @@ from typing import Any
 from graphloc import __version__, packets, upkeep
 from graphloc.apply import Remark, Unusable, apply, language_of
 from graphloc.check import Report, check
+from graphloc.files import write_text
 from graphloc.init import init
 from graphloc.project import SETTINGS, Problem, Project, find_root
 from graphloc.schema import suggest
 from graphloc.translations import Line, Translations
+from graphloc.unreal import export, look_at_code
 
 FINE, PROBLEMS, WRONG_USE, NOTHING_LEFT = 0, 1, 2, 3
 
@@ -92,6 +94,11 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("clean", parents=[common], help="delete translations whose line is gone, and keep those of renamed lines")
     command.add_argument("--lang", help="only this language")
     command.set_defaults(run=_clean)
+
+    command = commands.add_parser("export", parents=[common], help="write the files for Unreal: String Tables and .po")
+    command.add_argument("--check", action="store_true", help="write nothing, only say whether they are up to date")
+    command.set_defaults(run=_export)
+
     return parser
 
 
@@ -194,7 +201,7 @@ def _status(options: argparse.Namespace) -> int:
     for each in found:
         done = each.lines - each.missing - each.stale - len(each.locked_stale)
         print(f"{each.language}: {done} of {_count(each.lines, 'line')} up to date. {each.missing} missing, {each.stale} out of date, "
-              f"{each.translated} translated, {each.reviewed} reviewed, {each.locked} locked")
+              f"{each.translated} without a second look, {each.reviewed} reviewed, {each.locked} locked")
         for line in each.flagged:
             print(f"  look at {line.node.id}: {line.flag}")
         for line in each.locked_stale:
@@ -257,6 +264,11 @@ def _notes(translations: Translations, task: str) -> list[str]:
     return notes
 
 
+def _row(text: str) -> str:
+    """A text on one row, also if it has several."""
+    return text.replace("\n", "\\n")
+
+
 def _apply(options: argparse.Namespace) -> int:
     try:
         answer, language = language_of(options.file)
@@ -270,6 +282,7 @@ def _apply(options: argparse.Namespace) -> int:
 
         _print_json({
             "ok": result.complete, "language": language, "scene": result.scene, "stored": result.stored, "kept": result.kept,
+            "changed": [{"id": line_id, "old": old, "new": new} for line_id, old, new in result.changed],
             "rejected": listed(result.rejected), "missing": result.missing, "flagged": listed(result.flagged), "warnings": listed(result.warnings),
         })
         return FINE if result.complete else PROBLEMS
@@ -277,6 +290,8 @@ def _apply(options: argparse.Namespace) -> int:
         print(f"rejected {each.id}: {each.message} [{each.code}]")
     for line_id in result.missing:
         print(f"missing {line_id}: isn't in the answer")
+    for line_id, old, new in result.changed:
+        print(f"changed {line_id}: {_row(old)} -> {_row(new)}")
     for each in result.warnings:
         print(f"warning {each.id}: {each.message} [{each.code}]")
     for each in result.flagged:
@@ -330,6 +345,41 @@ def _clean(options: argparse.Namespace) -> int:
         if not renamed and not deleted:
             print(f"{language}: nothing to clean")
     return FINE
+
+
+def _export(options: argparse.Namespace) -> int:
+    project = _sound(options, None)
+    where = project.setting("unreal")
+    if not where.get("po") and not where.get("string_tables"):
+        raise Stop(WRONG_USE, f"{SETTINGS} doesn't say where the files go. Set `po` and `string_tables` in `unreal`.")
+    result, code = export(project), look_at_code(project)
+    changed = [] if result.problems else result.changed()
+    if not options.check:
+        for file in changed:
+            write_text(file, result.files[file])
+    problems = result.problems + code.problems
+    fine = not problems and not (options.check and changed)
+    if options.json:
+        _print_json({
+            "ok": fine, "written" if not options.check else "outdated": [_name(file) for file in changed],
+            "languages": {language: {"ready": each.ready, "missing": each.missing, "stale": each.stale} for language, each in result.languages.items()},
+            "problems": [{"code": each.code, "file": _name(each.file), "line": each.line, "id": each.id, "message": each.message} for each in problems],
+            "not_in_code": code.unused,
+        })
+        return FINE if fine else PROBLEMS
+    for problem in problems:
+        print(_told(problem))
+    if result.problems:
+        print("Nothing was written.")
+        return PROBLEMS
+    for file in result.files:
+        print(f"{('outdated' if options.check else 'written') if file in changed else 'the same':8} {_name(file)}")
+    for language, each in result.languages.items():
+        rest = each.missing + each.stale
+        print(f"{language}: {_count(each.ready, 'line')}" + (
+            f". The player reads the source text of {rest} more: {each.missing} missing, {each.stale} out of date" if rest else ""))
+    _print_some("not named in the code", code.unused)
+    return FINE if fine else PROBLEMS
 
 
 def _print_some(what: str, ids: list[str]) -> None:

@@ -9,7 +9,7 @@ These are Unreal's rules. `apply` checks them, because a mistake shows the playe
 The packet's `placeholders` says more about some of them:
 - `note`: what the game puts there.
 - `may_drop`: you may leave it out, such as "he" where the verb already says it.
-- `only_in_translation`: you may use it, although the source doesn't. But only if its note fits this line: in another scene, the game may not know it.
+- `only_in_translation`: you may use it, although the source doesn't. But only if its note fits this line. If the source has no placeholder at all, the game may not fill in the line, and the player would read the code. Then find words that don't need it. If that isn't possible, use it and name the line in your report: `apply` warns about it.
 
 **A name or word that the game puts in can't change its ending.** Build the sentence so that it stays in its basic form and fits whoever it is: in Polish "Tu mieszka {Name}", not "To dom {Name}".
 

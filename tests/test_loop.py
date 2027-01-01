@@ -182,7 +182,8 @@ def test_a_menu_that_one_returns_to(root: Path) -> None:
     change(root, node(3, next=["hello"]))
     lines = lines_of(take(root))
     assert lines["answer"]["returns_to"] == ["hello"] and "next" not in lines["answer"]
-    assert lines["hello"]["after"] == ["answer"]
+    assert lines["hello"]["after"] == ["answer"] and lines["hello"]["can_be_first"]
+    assert not any("can_be_first" in lines[name] for name in ("ask", "answer"))
 
 
 def test_a_long_scene_is_split_between_conversations(write: Write) -> None:
@@ -239,6 +240,15 @@ def test_warnings_do_not_stop_a_line(root: Path) -> None:
     result = answer(root, packet, {"id": "ask", "text": "Szabla."}, {"id": "two", "text": "Dwa miecze."}, {"id": "leave", "text": "Nothing."})
     assert [(each.id, each.code) for each in result.warnings] == [("ask", "glossary"), ("leave", "same-as-source")]
     assert result.stored == ["ask", "two", "leave"]
+
+
+def test_a_placeholder_that_the_game_may_not_fill_in(root: Path) -> None:
+    change(root, lambda data: data["nodes"].append({"id": "filled", "speaker": "player", "text": "{Gender}|gender(He,She) waits."}))
+    form = "{Gender}|gender(On,Ona) czeka."
+    packet = take(root)
+    assert packet
+    result = answer(root, packet, {"id": "ask", "text": form}, {"id": "filled", "text": form})
+    assert [(each.id, each.code) for each in result.warnings] == [("ask", "placeholder-added")] and result.stored == ["ask", "filled"]
 
 
 def test_an_answer_to_an_older_packet(root: Path) -> None:
@@ -325,6 +335,7 @@ def test_review(root: Path) -> None:
     assert packet and packet.asked == ["hello", "ask", "thanks", "leave", "answer"] and lines_of(packet)["hello"]["review"]
     result = answer(root, packet, {"id": "hello"}, {"id": "ask", "text": "Miecza."}, {"id": "leave", "flag": "odd"})
     assert (result.stored, result.kept, result.missing) == (["ask"], ["hello", "leave"], ["thanks", "answer"])
+    assert result.changed == [("ask", "T", "Miecza.")]
     assert entries(root)["hello"]["status"] == entries(root)["ask"]["status"] == "reviewed"
     assert translate(root, task=REVIEW, how=lambda line: {}) == [["thanks", "answer"]]
 

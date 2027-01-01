@@ -99,10 +99,22 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
     run(skill, tmp_path, "mark", "unlocked", "--lang", "pl", "miller_01")
     result = run(skill, tmp_path, "next", "--lang", "pl", "--redo", "miller_01")
     assert result.returncode == 0 and b"1 line of miller_arrives for pl, and 0 more" in result.stdout
+    packet = json.loads((tmp_path / told["packet"]).read_text(encoding="utf-8"))
+    new = {"packet": packet["packet"], "language": "pl", "translations": [{"id": "miller_01", "text": "Ziąb. Wejdź."}]}
+    answer.write_text(json.dumps(new), encoding="utf-8")
+    result = run(skill, tmp_path, "apply", str(answer))
+    assert result.returncode == 0 and "changed miller_01: Zażółć 你 " in result.stdout.decode() and " -> Ziąb. Wejdź." in result.stdout.decode()
     result = run(skill, tmp_path, "status")
-    assert result.returncode == 0 and b"pl: 5 of 5 lines up to date. 0 missing, 0 out of date, 1 translated, 0 reviewed, 4 locked" in result.stdout
+    assert result.returncode == 0 and b"pl: 5 of 5 lines up to date. 0 missing, 0 out of date, 1 without a second look, 0 reviewed, 4 locked" in result.stdout
     assert json.loads(run(skill, tmp_path, "status", "--json").stdout)["languages"]["zh-Hans"]["missing"] == 5
     assert b"pl: nothing to clean" in run(skill, tmp_path, "clean").stdout
+
+    assert run(skill, tmp_path, "export", "--check").returncode == 1 and not (tmp_path / "loc" / "exports").exists()
+    result = run(skill, tmp_path, "export")
+    assert result.returncode == 0 and b"written  loc/exports/unreal/pl/Game.po" in result.stdout
+    assert b"zh-Hans: 0 lines. The player reads the source text of 5 more: 5 missing, 0 out of date" in result.stdout
+    told = json.loads(run(skill, tmp_path, "export", "--check", "--json").stdout)
+    assert told["ok"] and told["outdated"] == [] and told["languages"]["pl"] == {"ready": 5, "missing": 0, "stale": 0}
 
 
 @pytest.mark.parametrize(("arguments", "code", "message"), [

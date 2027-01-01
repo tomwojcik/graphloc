@@ -43,6 +43,10 @@ class Judge:
             found.append(("spaces", "begins or ends with a space, unlike the source text, or the other way round"))
         if _has_plural(node.text) and not _has_plural(text) and len(plural_forms(self.rules.language)) > 1:
             found.append(("no-plural", "has no plural, unlike the source text. That is right only if no word changes with the number"))
+        if (added := read(text).names() & self.rules.may_add) and not read(node.text).names():
+            named = ", ".join(f"`{{{name}}}`" for name in sorted(added))
+            found.append(("placeholder-added", f"uses {named}, but the source text has no placeholder at all. If the game doesn't fill in this line, "
+                                               "the player reads the code"))
         for term, translation in self.glossary:
             if mentions(node.text, term) and not _seems_to_contain(text, translation):
                 found.append(("glossary", f"`{term}` should be `{translation}`, which doesn't seem to be there"))

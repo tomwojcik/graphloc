@@ -88,6 +88,7 @@ class _Builder:
             for target in targets:
                 self.after[target].append(name)
         inside = {name: [target for target in self.next[name] if target in own] for name in own}
+        self.starts = {full_id(name) for name in scene.get("start", ())}
         self.order, self.returns = reading_order(inside, map(full_id, scene.get("start", ())))
 
     def build(self, size: int, around: int) -> Packet:
@@ -164,6 +165,7 @@ class _Builder:
             "speaker": node.speaker,
             "listener": node.listener,
             "after": self._ids(self.after[name], known),
+            "can_be_first": name in self.starts and bool(self.after[name]),
             "text": node.text,
             "old_text": entry.source if entry and line.stale else None,
             "translation": entry.text if entry else old.entry.text if old else None,

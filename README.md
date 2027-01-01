@@ -4,7 +4,7 @@ Translates branching game dialogue with a coding agent such as Claude Code.
 
 Most translation tools see one line at a time. graphloc keeps your dialogue as a graph, so the agent also sees who speaks, to whom, what was said before and what can follow. The agent translates. A small Python tool does everything that must be exact.
 
-**Early development.** Translating works: your agent goes through the scenes, checks its own work and tells you what it isn't sure about. The export to Unreal is being built, so the translations stay in graphloc's own files for now.
+**Early development.** Translating works: your agent goes through the scenes, checks its own work and tells you what it isn't sure about. For Unreal, it writes the `.po` files and the String Tables that the game reads.
 
 ## Try it
 

@@ -93,7 +93,8 @@
       "properties": {
         "namespace": {"description": "For IDs that don't name one. Without it: Dialogue.", "$ref": "#/$defs/name"},
         "po": {"description": "One file for each language. {lang} becomes the language's code.", "type": "string", "pattern": "\\{lang\\}", "patternErrorMessage": "must contain {lang}, because each language needs its own file"},
-        "string_tables": {"description": "The folder for the source texts, one CSV file for each namespace.", "$ref": "#/$defs/words"}
+        "string_tables": {"description": "The folder for the source texts, one CSV file for each namespace.", "$ref": "#/$defs/words"},
+        "code": {"description": "The folder with the game's C++. With it, `export` also finds keys in the code that the graph doesn't have.", "$ref": "#/$defs/words"}
       }
     }
   },

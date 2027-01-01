@@ -15,7 +15,7 @@ Read only the part about yours. `style` in the packet comes first. If a choice i
 ## Polish (pl)
 
 - **Past tense and adjectives show gender,** for "I" and for "you": byłem/byłam, zrobiłeś/zrobiłaś, pewny/pewna. If it is unknown, use the present ("Co robisz?"), a noun ("Masz rację"), or "udało się", "trzeba", "można".
-- **Address:** "ty", "pan/pani" or, among villagers of old, "wy". "Pan" and "pani" also show the gender, "wy" hides it. Somebody who respects or fears the other rarely says "ty", unless `style` says so.
+- **Address:** "ty", "pan/pani" or, among villagers of old, "wy". "Pan" and "pani" also show the gender. "Wy" takes the masculine plural, in villages of old also to one woman: "Mówiliście", "Jesteście pewni?" Somebody who respects or fears the other rarely says "ty", unless `style` says so.
 - **Calling somebody** takes the vocative: "doktorze", "panie młynarzu", "Marysiu". It mostly shows the gender, also in "doktorze".
 - Leave out "ja", "ty", "on", "ona" unless they are stressed.
 - **Aspect carries meaning:** "leczyłem" (I was treating) is not "wyleczyłem" (I cured).

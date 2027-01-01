@@ -36,6 +36,8 @@ class Result:
     flagged: list[Remark] = field(default_factory=list)
     rejected: list[Remark] = field(default_factory=list)
     warnings: list[Remark] = field(default_factory=list)
+    changed: list[tuple[str, str, str]] = field(default_factory=list)
+    """Lines that had a translation before: the ID, the old text and the new one."""
     missing: list[str] = field(default_factory=list)
     """Asked for, but not in the answer and not done either."""
 
@@ -175,6 +177,8 @@ def _take(
     )
     translations.put(line, entry)
     (result.stored if is_new else result.kept).append(line_id)
+    if old and is_new:
+        result.changed.append((line_id, old.text, final))
     if entry.flag:
         result.flagged.append(Remark(line_id, "branch-conflict" if item.get("branch_conflict") else "flag", entry.flag))
     return None
