@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from graphloc.project import Node, Project
-from graphloc.tokens import Rules, compare, width, words_only
+from graphloc.tokens import Rules, compare, plural_forms, read, width, words_only
 
 Finding = tuple[str, str]
 """Code and message."""
@@ -41,10 +41,16 @@ class Judge:
             found.append(("same-as-source", "is the same as the source text"))
         if (node.text[0].isspace(), node.text[-1].isspace()) != (text[0].isspace(), text[-1].isspace()):
             found.append(("spaces", "begins or ends with a space, unlike the source text, or the other way round"))
+        if _has_plural(node.text) and not _has_plural(text) and len(plural_forms(self.rules.language)) > 1:
+            found.append(("no-plural", "has no plural, unlike the source text. That is right only if no word changes with the number"))
         for term, translation in self.glossary:
             if mentions(node.text, term) and not _seems_to_contain(text, translation):
                 found.append(("glossary", f"`{term}` should be `{translation}`, which doesn't seem to be there"))
         return found
+
+
+def _has_plural(text: str) -> bool:
+    return any(each.modifier == "plural" for each in read(text).changed())
 
 
 def mentions(text: str, term: str) -> bool:

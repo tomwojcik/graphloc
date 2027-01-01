@@ -71,6 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     task = command.add_mutually_exclusive_group()
     task.add_argument("--review", action="store_const", dest="task", const=packets.REVIEW, help="finished scenes, for a second look")
     task.add_argument("--context-changed", action="store_const", dest="task", const=packets.CONTEXT, help="lines whose notes have changed")
+    task.add_argument("--redo", nargs="+", metavar="ID", help="exactly these lines of one scene, also if they are finished")
     command.add_argument("--lines", type=positive_number, default=40, help="at most so many lines to translate (default: 40)")
     command.add_argument("--around", type=int, default=5, help="so many lines before and after them, in long scenes (default: 5)")
     command.set_defaults(run=_next, task=packets.TRANSLATE)
@@ -167,6 +168,13 @@ def _scene_or_stop(project: Project, scene: str | None) -> None:
         raise Stop(WRONG_USE, f"There is no scene `{scene}`{suggest(scene, scenes)}")
 
 
+def _lines_or_stop(translations: Translations, ids: Sequence[str]) -> list[Line]:
+    full_id, lines = translations.project.full_id, translations.lines
+    if unknown := [each for each in ids if full_id(each) not in lines]:
+        raise Stop(WRONG_USE, f"There is no line `{unknown[0]}`{suggest(unknown[0], [line.node.id for line in lines.values()])}")
+    return [lines[full_id(each)] for each in ids]
+
+
 def _status(options: argparse.Namespace) -> int:
     project = _sound(options, options.lang)
     found = [upkeep.status(Translations(project, language)) for language in ([options.lang] if options.lang else project.setting("languages"))]
@@ -203,7 +211,14 @@ def _next(options: argparse.Namespace) -> int:
     project = _sound(options, options.lang)
     _scene_or_stop(project, options.scene)
     translations = Translations(project, options.lang)
-    packet = packets.build(translations, options.task, options.scene, options.lines, max(0, options.around))
+    redo = {project.full_id(line.node.id): line for line in _lines_or_stop(translations, options.redo or [])}
+    if redo:
+        options.task = packets.REDO
+        if locked := [line.node.id for line in redo.values() if line.locked]:
+            raise Stop(PROBLEMS, f"`{locked[0]}` is approved or was corrected by hand. Only the user decides about that: graphloc mark unlocked")
+        if len({line.place.scene.file for line in redo.values()}) > 1:
+            raise Stop(WRONG_USE, "These lines are in more than one scene. Name those of one scene at a time.")
+    packet = packets.build(translations, options.task, options.scene, options.lines, max(0, options.around), redo)
     packets.write(project, options.lang, packet)
     notes = _notes(translations, options.task)
     if packet is None:
@@ -237,8 +252,8 @@ def _notes(translations: Translations, task: str) -> list[str]:
         notes.append(f"Left out, because locked, although the source text has changed: {_count(len(found.locked_stale), 'line')}. See: graphloc status")
     if found.context_changed and task != packets.CONTEXT:
         notes.append(f"Only the notes have changed: {_count(len(found.context_changed), 'line')}. To look at them again: next --context-changed")
-    if task == packets.REVIEW and found.missing + found.stale:
-        notes.append(f"Scenes with open lines aren't reviewed yet. Still open: {_count(found.missing + found.stale, 'line')}.")
+    if task == packets.REVIEW and (still_open := found.missing + found.stale - len(found.renamed)):
+        notes.append(f"Scenes with open lines aren't reviewed yet. Still open: {_count(still_open, 'line')}.")
     return notes
 
 
@@ -282,10 +297,7 @@ def _mark(options: argparse.Namespace) -> int:
     if options.scene:
         lines: list[Line] = [line for line in translations.of_scene(options.scene).values() if line.entry]
     else:
-        if unknown := [each for each in options.ids if project.full_id(each) not in translations.lines]:
-            close = suggest(unknown[0], [line.node.id for line in translations.lines.values()])
-            raise Stop(WRONG_USE, f"There is no line `{unknown[0]}`{close}")
-        lines = [translations.lines[project.full_id(each)] for each in options.ids]
+        lines = _lines_or_stop(translations, options.ids)
     done, refused = upkeep.mark(translations, options.what, lines)
     if options.json:
         _print_json({

@@ -10,7 +10,7 @@ from typing import Any
 from graphloc import schema
 from graphloc.files import Unreadable, read_json
 from graphloc.judge import Judge
-from graphloc.packets import CONTEXT, REVIEW, is_asked, packet_file
+from graphloc.packets import CONTEXT, REDO, REVIEW, is_asked, packet_file
 from graphloc.project import Project
 from graphloc.translations import APPROVED, REVIEWED, TRANSLATED, Entry, Line, Translations, context_of, fingerprint
 
@@ -112,6 +112,8 @@ def _is_done(asked: dict[str, Any], packet: dict[str, Any], translations: Transl
         return False
     if packet["task"] == REVIEW:
         return line.entry.status == REVIEWED
+    if packet["task"] == REDO:
+        return False
     return packet["task"] != CONTEXT or not line.context_changed
 
 
@@ -164,7 +166,8 @@ def _take(
         back_translation=(back if text is not None else old.back_translation if old else None) if wants_back else None,
         status=status,
         flag=flag if text is not None or flag else old.flag if old else None,
-        note=item.get("note") or (old.note if old and not is_new else None),
+        # It may say why the text is as it is, so it stays until somebody replaces it. An empty one takes it away
+        note=(item["note"] or None) if "note" in item else old.note if old else None,
         # As the agent has seen it. If it has changed in the meantime, the line shows up as changed
         context_hash=context_of(asked),
         text_hash=fingerprint(final),

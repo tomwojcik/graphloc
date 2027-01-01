@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -15,7 +15,7 @@ from graphloc.project import Project
 from graphloc.tokens import plural_forms, read
 from graphloc.translations import TRANSLATED, Line, Translations, fingerprint
 
-TRANSLATE, CONTEXT, REVIEW = "translate", "context", "review"
+TRANSLATE, CONTEXT, REVIEW, REDO = "translate", "context", "review", "redo"
 WORK = "work"
 
 Json = dict[str, Any]
@@ -46,22 +46,30 @@ def answer_file(project: Project, language: str) -> Path:
 
 def asks(task: str, translations: Translations) -> Callable[[Line], bool]:
     """Which lines belong to a task."""
-    if task == TRANSLATE:
-        # Who renames a line wouldn't want it translated again. `clean` takes the translation along
-        renamed = {id(line) for _, line in translations.renamed()}
-        return lambda line: line.open and id(line) not in renamed
     if task == CONTEXT:
         return lambda line: line.context_changed and not line.open and not line.locked
-    unfinished = {line.place.scene.file for line in translations.lines.values() if line.open}
+    # Who renames a line wouldn't want it translated again. `clean` takes the translation along
+    renamed = {id(line) for _, line in translations.renamed()}
+    if task == TRANSLATE:
+        return lambda line: line.open and id(line) not in renamed
+    unfinished = {line.place.scene.file for line in translations.lines.values() if line.open and id(line) not in renamed}
     return lambda line: (
-        line.entry is not None and line.entry.status == TRANSLATED and not line.locked and not line.flag and line.place.scene.file not in unfinished
+        line.entry is not None and line.entry.status == TRANSLATED and not line.locked and line.place.scene.file not in unfinished
     )
 
 
-def build(translations: Translations, task: str, scene: str | None = None, size: int = 40, around: int = 5) -> Packet | None:
-    """The first lines that need work, or nothing. It depends only on the files, so after an interruption it simply goes on."""
-    wanted = asks(task, translations)
-    waiting = {name for name, line in translations.lines.items() if wanted(line) and scene in (None, line.place.scene.file.stem)}
+def build(
+    translations: Translations, task: str, scene: str | None = None, size: int = 40, around: int = 5, redo: Collection[str] = (),
+) -> Packet | None:
+    """The first lines that need work, or nothing. It depends only on the files, so after an interruption it simply goes on.
+
+    `redo` names the lines for the task of that name, all from one scene.
+    """
+    if task == REDO:
+        waiting, size = set(redo), len(redo)
+    else:
+        wanted = asks(task, translations)
+        waiting = {name for name, line in translations.lines.items() if wanted(line) and scene in (None, line.place.scene.file.stem)}
     for document in translations.project.scenes:
         own = translations.of_scene(document.file.stem)
         if waiting & own.keys():
@@ -72,6 +80,7 @@ def build(translations: Translations, task: str, scene: str | None = None, size:
 class _Builder:
     def __init__(self, translations: Translations, task: str, scene: Json, own: dict[str, Line], waiting: set[str]) -> None:
         self.project, self.translations, self.task, self.scene, self.own, self.waiting = translations.project, translations, task, scene, own, waiting
+        self.renamed = {id(line): leftover for leftover, line in translations.renamed()}
         full_id = self.project.full_id
         self.next = {name: [full_id(target) for target in line.node.next] for name, line in translations.lines.items()}
         self.after: dict[str, list[str]] = {name: [] for name in translations.lines}
@@ -116,6 +125,7 @@ class _Builder:
         flags = {flag for line in lines for flag in line.node.requires}
         texts = [line.node.text for line in lines]
         names = {name for text in texts for name in read(text).names()}
+        forms = plural_forms(language)
         data: Json = {
             "task": self.task,
             "language": language,
@@ -133,7 +143,7 @@ class _Builder:
             "placeholders": {
                 name: about for name, about in project.setting("placeholders").items() if name in names or about.get("only_in_translation")
             },
-            "plural_forms": list(plural_forms(language)) if any("|plural(" in self.own[name].node.text for name in asked) else None,
+            "plural_forms": list(forms) if len(forms) > 1 and any("|plural(" in self.own[name].node.text for name in asked) else None,
         }
         data["glossary"] = [_filled(term) for term in data["glossary"]]
         return _filled(data)
@@ -145,7 +155,7 @@ class _Builder:
 
     def _line(self, name: str, asked: bool, known: set[str]) -> Json:
         line = self.translations.lines[name]
-        node, entry = line.node, line.entry
+        node, entry, old = line.node, line.entry, None if asked else self.renamed.get(id(line))
         onward = [target for target in self.next[name] if (name, target) not in self.returns]
         return _filled({
             "id": node.id,
@@ -156,10 +166,14 @@ class _Builder:
             "after": self._ids(self.after[name], known),
             "text": node.text,
             "old_text": entry.source if entry and line.stale else None,
-            "translation": entry.text if entry else None,
+            "translation": entry.text if entry else old.entry.text if old else None,
+            "renamed_from": old.id if old else None,
+            "locked": line.locked,
             "context": node.context,
             "requires": list(node.requires),
             "max_length": node.max_length,
+            "back_translation": entry.back_translation if entry and asked and self.task == REVIEW else None,
+            "note": entry.note if entry else None,
             "flag": line.flag,
             "next": self._ids(onward, known),
             "returns_to": self._ids([target for target in self.next[name] if target not in onward], known),

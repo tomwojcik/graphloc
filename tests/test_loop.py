@@ -14,7 +14,7 @@ from conftest import Json, Write, scene, second_scene, settings
 from graphloc import packets
 from graphloc.apply import Result, Unusable, apply, language_of
 from graphloc.check import check
-from graphloc.packets import CONTEXT, REVIEW, TRANSLATE, Packet
+from graphloc.packets import CONTEXT, REDO, REVIEW, TRANSLATE, Packet
 from graphloc.project import Project
 from graphloc.translations import Translations
 
@@ -327,6 +327,48 @@ def test_review(root: Path) -> None:
     assert (result.stored, result.kept, result.missing) == (["ask"], ["hello", "leave"], ["thanks", "answer"])
     assert entries(root)["hello"]["status"] == entries(root)["ask"]["status"] == "reviewed"
     assert translate(root, task=REVIEW, how=lambda line: {}) == [["thanks", "answer"]]
+
+
+def test_a_flagged_line_gets_its_second_look_too(root: Path) -> None:
+    translate(root, how=lambda line: {"text": "T", "flag": "unsure", "note": "because"})
+    packet = take(root, task=REVIEW)
+    assert packet and len(packet.asked) == 5
+    hello = lines_of(packet)["hello"]
+    assert (hello["flag"], hello["note"]) == ("unsure", "because")
+    answer(root, packet, {"id": "hello"}, {"id": "ask", "text": "Miecza."}, {"id": "leave", "text": "Nic.", "note": ""})
+    done = entries(root)
+    # Without a text the question stays open. A note stays until somebody replaces it
+    assert [done[each].get("flag") for each in ("hello", "ask", "leave")] == ["unsure", None, None]
+    assert [done[each].get("note") for each in ("hello", "ask", "leave")] == ["because", "because", None]
+    assert done["hello"]["status"] == "reviewed"
+
+
+def test_the_second_look_sees_the_back_translation(root: Path) -> None:
+    translate(root, "zh-Hans", how=lambda line: {"text": "好", "back_translation": "Good"})
+    assert lines_of(take(root, "zh-Hans", REVIEW))["hello"]["back_translation"] == "Good"
+
+
+def test_redo(root: Path) -> None:
+    translate(root, how=lambda line: {"text": "T", "flag": "unsure"})
+    translate(root, task=REVIEW, how=lambda line: {})
+    packet = take(root, task=REDO, redo=["Dialogue/hello", "Dialogue/ask"])
+    assert packet and packet.asked == ["hello", "ask"] and packet.data["task"] == "redo" and packet.remaining == 0
+    result = answer(root, packet, {"id": "hello", "text": "Czego?"})
+    assert (result.stored, result.missing) == (["hello"], ["ask"])
+    # The same text again settles the question, and a changed one gets a second look
+    assert answer(root, packet, {"id": "hello", "text": "Czego?"}, {"id": "ask", "text": "T"}).complete
+    assert "flag" not in entries(root)["ask"] and entries(root)["ask"]["status"] == "reviewed"
+    assert translate(root, task=REVIEW, how=lambda line: {}) == [["hello"]]
+
+
+def test_a_plural_that_got_lost(root: Path) -> None:
+    change(root, node(0, text="{N} {N}|plural(one=day,other=days)"))
+    packet = take(root, size=1)
+    assert packet and packet.data["plural_forms"] == ["one", "few", "many", "other"]
+    assert [each.code for each in answer(root, packet, {"id": "hello", "text": "{N} dni"}).warnings] == ["no-plural"]
+    packet = take(root, "zh-Hans", size=1)
+    assert packet and "plural_forms" not in packet.data
+    assert answer(root, packet, {"id": "hello", "text": "{N}天", "back_translation": "{N} days"}, language="zh-Hans").warnings == []
 
 
 def test_unfinished_scenes_are_not_reviewed(root: Path) -> None:

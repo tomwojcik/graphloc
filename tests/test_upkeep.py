@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from conftest import Json, Write, scene, second_scene, settings
-from test_loop import answer, change, correct, entries, load, node, take, translate
+from test_loop import answer, change, correct, entries, lines_of, load, node, take, translate
 
 from graphloc.packets import REVIEW
 from graphloc.translations import APPROVED, Line, Translations
@@ -66,7 +66,35 @@ def test_corrected_by_hand(root: Path) -> None:
     assert state(root).locked == 2
     marked(root, UNLOCKED, "hello")
     packet = take(root, task=REVIEW)
-    assert packet and packet.asked == ["hello"]
+    assert packet and packet.asked == ["hello", "thanks", "leave", "answer"]
+
+
+def test_a_question_about_a_locked_line(root: Path) -> None:
+    """The source has changed after a correction by hand. The agent can only ask, and there are three answers to it."""
+    translate(root)
+    correct(root, "hello", "Czego chcesz?")
+    change(root, node(0, text="What now?"))
+    change(root, node(3, text="New."))
+    packet = take(root)
+    assert packet and packet.asked == ["answer"] and lines_of(packet)["hello"]["locked"]
+    answer(root, packet, {"id": "answer", "text": "Nowe."}, {"id": "hello", "flag": "Shorter now?"})
+    assert ids(state(root).flagged) == ids(state(root).locked_stale) == ["hello"]
+    file = root / "translations" / "pl" / "forge.json"
+    before = file.read_bytes()
+
+    marked(root, CURRENT, "hello")                                      # "it still fits"
+    assert state(root).flagged == state(root).locked_stale == [] and state(root).locked == 1
+
+    file.write_bytes(before)
+    correct(root, "hello", "Co teraz?")                                 # "I'll do it myself"
+    assert state(root).flagged == []
+    marked(root, CURRENT, "hello")
+    assert state(root).locked_stale == [] and state(root).locked == 1
+
+    file.write_bytes(before)
+    marked(root, UNLOCKED, "hello")                                     # "change it"
+    packet = take(root)
+    assert packet and packet.asked == ["hello"] and state(root).flagged == []
 
 
 def test_accepting_changed_notes(root: Path) -> None:
@@ -110,6 +138,16 @@ def test_deleted_and_renamed(root: Path) -> None:
     assert len(renamed) == 1 and [each.id for each in deleted] == ["leave"]
     assert list(entries(root)) == ["hello", "ask", "answer", "thank_you"] and entries(root)["thank_you"] == before
     assert clean(load(root)) == ([], [])
+
+
+def test_a_renamed_line_doesnt_hold_up_the_second_look(root: Path) -> None:
+    translate(root)
+    change(root, lambda scene: [scene["nodes"][4].update(id="thank_you"), scene["nodes"][1].update(next=["answer", "thank_you"])])
+    assert take(root) is None
+    packet = take(root, task=REVIEW)
+    assert packet and packet.asked == ["hello", "ask", "leave", "answer"]
+    line = lines_of(packet)["thank_you"]
+    assert (line["renamed_from"], line["translation"]) == ("thanks", "Zażółć 你 You paid. Here.")
 
 
 def test_the_same_text_twice_is_no_rename(root: Path) -> None:

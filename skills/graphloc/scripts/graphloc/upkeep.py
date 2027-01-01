@@ -73,6 +73,8 @@ def mark(translations: Translations, what: str, lines: Sequence[Line]) -> tuple[
             if problems := judge.rejections(line.node, entry.text):
                 refused.append((line, "; ".join(message for _, message in problems)))
                 continue
+            if line.stale:
+                entry.flag = None      # somebody has looked at it just now
             entry.source, entry.context_hash = line.node.text, context_of(line.node)
         elif what == APPROVED and line.stale:
             refused.append((line, f"was translated from an older text. If it still fits, mark it as {CURRENT} first"))

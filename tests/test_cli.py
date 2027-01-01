@@ -94,8 +94,13 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
 
     result = run(skill, tmp_path, "mark", "approved", "--lang", "pl", "--scene", "miller_arrives")
     assert result.returncode == 0 and b"5 lines marked as approved" in result.stdout
+    result = run(skill, tmp_path, "next", "--lang", "pl", "--redo", "miller_01")
+    assert result.returncode == 1 and b"Only the user decides" in result.stderr
+    run(skill, tmp_path, "mark", "unlocked", "--lang", "pl", "miller_01")
+    result = run(skill, tmp_path, "next", "--lang", "pl", "--redo", "miller_01")
+    assert result.returncode == 0 and b"1 line of miller_arrives for pl, and 0 more" in result.stdout
     result = run(skill, tmp_path, "status")
-    assert result.returncode == 0 and b"pl: 5 of 5 lines up to date. 0 missing, 0 out of date, 0 translated, 0 reviewed, 5 locked" in result.stdout
+    assert result.returncode == 0 and b"pl: 5 of 5 lines up to date. 0 missing, 0 out of date, 1 translated, 0 reviewed, 4 locked" in result.stdout
     assert json.loads(run(skill, tmp_path, "status", "--json").stdout)["languages"]["zh-Hans"]["missing"] == 5
     assert b"pl: nothing to clean" in run(skill, tmp_path, "clean").stdout
 
@@ -107,6 +112,7 @@ def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
     (["next", "--lang", "pl", "--scene", "miller"], 2, "There is no scene `miller`"),
     (["next", "--lang", "pl", "--lines", "0"], 2, "--lines"),
     (["next", "--lang", "pl", "--review", "--context-changed"], 2, "not allowed with"),
+    (["next", "--lang", "pl", "--redo", "miller_1"], 2, "did you mean `miller_01`?"),
     (["apply", "nothing.json"], 1, "can't be read"),
     (["mark", "approved", "--lang", "pl"], 2, "Name either"),
     (["mark", "approved", "--lang", "pl", "miller_1"], 2, "did you mean `miller_01`?"),

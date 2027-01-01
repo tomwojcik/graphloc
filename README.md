@@ -4,7 +4,7 @@ Translates branching game dialogue with a coding agent such as Claude Code.
 
 Most translation tools see one line at a time. graphloc keeps your dialogue as a graph, so the agent also sees who speaks, to whom, what was said before and what can follow. The agent translates. A small Python tool does everything that must be exact.
 
-**Early development.** Creating a project, checking it, and the loop that hands out lines and stores their translations work today. The instructions for the agent and the export to Unreal are being built.
+**Early development.** Translating works: your agent goes through the scenes, checks its own work and tells you what it isn't sure about. The export to Unreal is being built, so the translations stay in graphloc's own files for now.
 
 ## Try it
 
@@ -17,6 +17,8 @@ python graphloc/skills/graphloc/scripts/run.py check
 ```
 
 `init` creates the folder `loc` with a small example. Your editor can use the JSON Schemas in `loc/schemas` to complete and check what you write.
+
+To translate, copy the folder `graphloc/skills/graphloc` into `.claude/skills/` of your project, and ask your agent: "Translate the dialogue into Polish." Other agents look for skills in `.agents/skills/`. It's only tested with Claude Code so far.
 
 ## Your texts
 
