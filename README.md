@@ -4,12 +4,10 @@ Translates branching game dialogue with a coding agent such as Claude Code.
 
 Most tools hand a translator one line at a time. graphloc keeps your dialogue as a graph, so the agent sees who speaks, to whom, what was said before and what can follow. The agent translates. A small Python tool does everything that must be exact: it hands out the lines, checks every answer, remembers what is done and writes the files for your game.
 
-Why that matters, with two lines in Polish:
+Two lines show why that matters. Both are from real translations into Polish:
 
-| The line | What the graph adds | Polish |
-|---|---|---|
-| "She's burning up." | A father about his daughter: "Fever, not fire" | "Jest cała rozpalona." A single line could just as well be about a fire |
-| "One. And it's filthy." | It answers "How many masks are left?" and also "How many knives are left?" | "Jedna sztuka. I cała upaprana." In Polish "one" is another word for a mask than for a knife. This answer fits both |
+- **"She's burning up."** A father says it about his daughter, and the graph adds: "Fever, not fire". So it becomes "Jest cała rozpalona", she has a fever. The line alone could just as well be about a fire.
+- **"One. And it's filthy."** This one answer follows two questions: "How many masks are left?" and "How many knives are left?" In Polish, one mask is "jedna" and one knife is "jeden", so either word is wrong after one of the questions. The agent saw both and wrote "Jedna sztuka", one piece, which is right for both.
 
 **Early development.** Translating works, and so does the export to Unreal Engine. There is none for Unity or Godot yet. So far it's only tested with Claude Code.
 
