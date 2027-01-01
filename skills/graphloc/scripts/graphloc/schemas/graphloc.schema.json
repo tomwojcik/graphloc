@@ -81,6 +81,11 @@
         }
       }
     },
+    "patterns": {
+      "description": "More things that a translation must keep as they are, as regular expressions, such as \\[\\w+\\]. Known already: {Name}, <b>, %s and line breaks.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/words"}
+    },
     "unreal": {
       "description": "Where the files for Unreal go. Paths start at the folder of this file.",
       "type": "object",

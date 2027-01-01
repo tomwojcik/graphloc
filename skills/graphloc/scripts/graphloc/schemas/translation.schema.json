@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "graphloc translation",
+  "description": "One scene in another language. The tool writes this file. You may correct a text by hand, and then nobody changes that line any more.",
+  "type": "object",
+  "required": ["schema_version", "scene", "language", "entries"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"description": "The version of this format.", "const": 1},
+    "scene": {"description": "The same as the name of the file without .json.", "$ref": "#/$defs/words"},
+    "language": {"description": "The same as the name of the folder.", "$ref": "#/$defs/words"},
+    "entries": {
+      "description": "The translated lines, by the ID that they have in the scene.",
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/entry"}
+    }
+  },
+  "$defs": {
+    "words": {"type": "string", "pattern": "\\S", "patternErrorMessage": "must not be empty"},
+    "entry": {
+      "type": "object",
+      "required": ["source", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"description": "The source text that was translated. If the scene says something else now, the translation is out of date.", "$ref": "#/$defs/words"},
+        "text": {"description": "The translation. Correct it here.", "$ref": "#/$defs/words"},
+        "back_translation": {"description": "What the translation says, word for word, in the source language.", "type": "string"},
+        "status": {"description": "translated: nobody has looked at it again. reviewed: the agent has. approved: you have, and it is locked.", "enum": ["translated", "reviewed", "approved"], "default": "translated"},
+        "flag": {"description": "Why somebody has to look at this line.", "type": "string"},
+        "note": {"description": "A remark of the agent.", "type": "string"},
+        "context_hash": {"description": "Shows whether the notes around the line have changed since.", "type": "string"},
+        "text_hash": {"description": "Shows whether somebody has corrected the text by hand since.", "type": "string"},
+        "model": {"description": "Who translated it, as the agent says.", "type": "string"}
+      }
+    }
+  }
+}

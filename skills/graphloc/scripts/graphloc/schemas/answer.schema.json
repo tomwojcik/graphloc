@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "graphloc answer",
+  "description": "What the agent writes after it has worked on a packet. `graphloc apply` reads it.",
+  "type": "object",
+  "required": ["packet", "language", "translations"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {"type": "string"},
+    "packet": {"description": "The value of `packet` in the packet.", "type": "string"},
+    "language": {"description": "The value of `language` in the packet.", "type": "string"},
+    "model": {"description": "The name of the model that translated.", "type": ["string", "null"]},
+    "translations": {"type": "array", "items": {"$ref": "#/$defs/line"}}
+  },
+  "$defs": {
+    "line": {
+      "type": "object",
+      "required": ["id"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string"},
+        "text": {"description": "The translation. Without it, the one that is there stays.", "type": ["string", "null"], "pattern": "\\S", "patternErrorMessage": "must not be empty"},
+        "back_translation": {"description": "What the translation says, word for word, in the source language.", "type": ["string", "null"]},
+        "branch_conflict": {"description": "Why one translation can't fit after every line that leads here.", "type": ["string", "null"]},
+        "flag": {"description": "Why somebody has to look at this line. Works for lines without `translate`, too.", "type": ["string", "null"]},
+        "note": {"description": "A remark that helps whoever reads the translation later.", "type": ["string", "null"]}
+      }
+    }
+  }
+}

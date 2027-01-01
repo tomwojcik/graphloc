@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -70,6 +71,7 @@ BROKEN = [
     ("unknown gender", put("characters.smith.gender", "woman"), "bad-value", None),
     ("relationship with nobody", put("characters.smith.relationships", {"plyer": "Likes them."}), "unknown-character", None),
     ("character called narrator", put("characters.narrator", {"name": "N", "gender": "male"}), "reserved-name", None),
+    ("pattern that is none", put("patterns", ["[a-z"]), "bad-pattern", None),
     ("one file for all languages", put("unreal", {"po": "Game.po"}), "bad-value", None),
 ]
 
@@ -219,3 +221,39 @@ def test_scenes_in_folders_are_not_missed(write: Write) -> None:
 def test_no_scenes(write: Write) -> None:
     its_settings: Json = settings() | {"characters": {}, "flags": {}}
     assert found(write(its_settings)) == [("no-scenes", None)]
+
+
+def test_code_that_the_player_would_see(write: Write) -> None:
+    its_scene = scene()
+    its_scene["nodes"][3]["text"] = "You have {Count} {Count}|plural(one=coin,)"
+    assert found(write(settings(), its_scene)) == [("broken-placeholder", "answer")] * 3
+
+
+def translation(root: Path, **entry: str) -> Path:
+    file = root / "translations" / "pl" / "forge.json"
+    file.parent.mkdir(parents=True, exist_ok=True)
+    content = {"schema_version": 1, "scene": "forge", "language": "pl", "entries": {"hello": entry}}
+    file.write_text(json.dumps(content, indent=2), encoding="utf-8")
+    return file
+
+
+def test_a_correction_that_breaks_something(write: Write) -> None:
+    its_scene = scene()
+    its_scene["nodes"][0]["text"] = "Hello, {Name}"
+    root = write(settings(), its_scene)
+    file = translation(root, source="Hello, {Name}", text="Cześć")
+    problem, = check(root).problems
+    assert (problem.code, problem.id, problem.file, problem.line) == ("missing-placeholder", "hello", file, 6)
+    assert check(root, "zh-Hans").problems == [] and len(check(root, "pl").problems) == 1
+    translation(root, source="Hello", text="Cześć")      # out of date, so it needn't fit
+    assert check(root).problems == []
+
+
+def test_translation_files(write: Write) -> None:
+    root = write(settings(), scene())
+    file = translation(root, source="What do you want?", txt="Czego?")
+    assert found(root) == [("missing-field", None), ("unknown-field", None)]
+    translation(root, source="What do you want?", text="Czego?")
+    file.rename(file.with_name("yard.json"))
+    (root / "translations" / "de").mkdir()
+    assert found(root) == [("wrong-file-name", None), ("unknown-language", None)]

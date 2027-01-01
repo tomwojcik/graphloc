@@ -35,6 +35,7 @@ def full_settings() -> Any:
         "$schema": "x",
         "glossary": [{"term": "forge", "note": "", "translations": {"pl": "kuźnia"}}],
         "placeholders": {"he": {"note": "", "may_drop": True, "only_in_translation": False}},
+        "patterns": ["\\[\\w+\\]"],
         "unreal": {"namespace": "Dialogue", "po": "{lang}.po", "string_tables": "."},
     }
 
@@ -45,7 +46,20 @@ def full_scene() -> Any:
     return its_scene
 
 
-@pytest.mark.parametrize(("name", "sound"), [("graphloc", full_settings()), ("scene", full_scene()), ("scene", scene())])
+def full_translation() -> Any:
+    entry = {"source": "a", "text": "b", "back_translation": "c", "status": "approved", "flag": "", "note": "", "context_hash": "0", "text_hash": "0", "model": "x"}
+    return {"$schema": "x", "schema_version": 1, "scene": "forge", "language": "pl", "entries": {"hello": entry}}
+
+
+def full_answer() -> Any:
+    line = {"id": "hello", "text": "Cześć", "back_translation": None, "branch_conflict": None, "flag": "", "note": None}
+    return {"$schema": "x", "packet": "0", "language": "pl", "model": None, "translations": [line]}
+
+
+SOUND = [("graphloc", full_settings()), ("scene", full_scene()), ("scene", scene()), ("translation", full_translation()), ("answer", full_answer())]
+
+
+@pytest.mark.parametrize(("name", "sound"), SOUND)
 def test_agrees_with_the_real_validator(name: str, sound: Any) -> None:
     rules = schema.load(name)
     real = Draft202012Validator(rules)
@@ -58,7 +72,7 @@ def test_agrees_with_the_real_validator(name: str, sound: Any) -> None:
     assert seen[True] > 20 and seen[False] > 100
 
 
-@pytest.mark.parametrize("name", ["graphloc", "scene"])
+@pytest.mark.parametrize("name", ["graphloc", "scene", "translation", "answer"])
 def test_our_schemas_are_schemas(name: str) -> None:
     Draft202012Validator.check_schema(schema.load(name))
 

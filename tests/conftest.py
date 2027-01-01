@@ -59,3 +59,12 @@ def write(tmp_path: Path) -> Write:
         return root
 
     return write
+
+
+@pytest.fixture
+def root(write: Write) -> Path:
+    """Polish without back-translations, Chinese with them."""
+    its_settings = settings()
+    its_settings["languages"]["pl"] = {"back_translation": False}
+    its_settings["placeholders"] = {"Gender": {"only_in_translation": True}}
+    return write(its_settings, scene())

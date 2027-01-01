@@ -69,3 +69,61 @@ def test_warnings_are_not_errors(skill: Path, write: Write) -> None:
     its_settings["flags"]["rained"] = "It has rained."
     result = run(skill, write(its_settings, scene()), "check")
     assert result.returncode == 0 and b"1 warning" in result.stdout
+
+
+def test_the_loop_as_an_agent_runs_it(skill: Path, tmp_path: Path) -> None:
+    """Every command of the loop in a process of its own, and nothing but files and exit codes between them."""
+    run(skill, tmp_path, "init")
+    for turn, task in enumerate([["--lines", "3"], [], ["--review"]]):
+        result = run(skill, tmp_path, "next", "--lang", "pl", "--json", *task)
+        assert result.returncode == 0 and result.stdout.isascii()
+        told = json.loads(result.stdout)
+        packet = json.loads((tmp_path / told["packet"]).read_text(encoding="utf-8"))
+        asked = [line for line in packet["lines"] if line.get("translate") or line.get("review")]
+        assert len(asked) == told["lines"] == [2, 3, 5][turn]
+        lines = [{"id": line["id"]} | ({} if "--review" in task else {"text": f"Zażółć 你 {line['text']} poty"}) for line in asked]
+        answer = tmp_path / told["answer"]
+        answer.write_text(json.dumps({"packet": packet["packet"], "language": "pl", "translations": lines[1:]}), encoding="utf-8")
+        result = run(skill, tmp_path, "apply", str(answer), "--json")
+        assert result.returncode == 1 and json.loads(result.stdout)["missing"] == [asked[0]["id"]]
+        answer.write_text(json.dumps({"packet": packet["packet"], "language": "pl", "translations": lines}), encoding="utf-8")
+        result = run(skill, tmp_path, "apply", str(answer))
+        assert (result.returncode, result.stderr) == (0, b"")
+    assert run(skill, tmp_path, "next", "--lang", "pl").returncode == run(skill, tmp_path, "next", "--lang", "pl", "--review").returncode == 3
+    assert not list((tmp_path / "loc" / "work").rglob("*.json"))
+
+    result = run(skill, tmp_path, "mark", "approved", "--lang", "pl", "--scene", "miller_arrives")
+    assert result.returncode == 0 and b"5 lines marked as approved" in result.stdout
+    result = run(skill, tmp_path, "status")
+    assert result.returncode == 0 and b"pl: 5 of 5 lines up to date. 0 missing, 0 out of date, 0 translated, 0 reviewed, 5 locked" in result.stdout
+    assert json.loads(run(skill, tmp_path, "status", "--json").stdout)["languages"]["zh-Hans"]["missing"] == 5
+    assert b"pl: nothing to clean" in run(skill, tmp_path, "clean").stdout
+
+
+@pytest.mark.parametrize(("arguments", "code", "message"), [
+    (["next"], 2, "--lang"),
+    (["next", "--lang", "de"], 2, "isn't in the languages"),
+    (["next", "--lang", "zh-hans"], 2, "did you mean `zh-Hans`?"),
+    (["next", "--lang", "pl", "--scene", "miller"], 2, "There is no scene `miller`"),
+    (["next", "--lang", "pl", "--lines", "0"], 2, "--lines"),
+    (["next", "--lang", "pl", "--review", "--context-changed"], 2, "not allowed with"),
+    (["apply", "nothing.json"], 1, "can't be read"),
+    (["mark", "approved", "--lang", "pl"], 2, "Name either"),
+    (["mark", "approved", "--lang", "pl", "miller_1"], 2, "did you mean `miller_01`?"),
+    (["mark", "approved", "--lang", "pl", "miller_01"], 1, "has no translation yet"),
+])
+def test_what_goes_wrong_is_explained(skill: Path, tmp_path: Path, arguments: list[str], code: int, message: str) -> None:
+    run(skill, tmp_path, "init")
+    result = run(skill, tmp_path, *arguments)
+    assert result.returncode == code and message in (result.stdout + result.stderr).decode()
+    assert b"Traceback" not in result.stderr
+
+
+def test_no_work_on_a_broken_project(skill: Path, write: Write) -> None:
+    its_scene = scene()
+    its_scene["nodes"][3]["speaker"] = "nobody"
+    root = write(settings(), its_scene)
+    for command in (["next", "--lang", "pl"], ["status"], ["clean"]):
+        result = run(skill, root, *command)
+        assert result.returncode == 1 and b"graphloc check" in result.stderr and b"nobody" in result.stderr
+    assert not (root / "work").exists()

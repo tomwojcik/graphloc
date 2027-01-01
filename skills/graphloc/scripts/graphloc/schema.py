@@ -28,6 +28,7 @@ _TYPES = {
     "string": "a text in quotes",
     "integer": "a whole number",
     "boolean": "true or false",
+    "null": "null",
 }
 
 
@@ -64,6 +65,8 @@ def _is(value: Any, kind: str) -> bool:
             return isinstance(value, str)
         case "boolean":
             return isinstance(value, bool)
+        case "null":
+            return value is None
         case "integer":
             return isinstance(value, int) and not isinstance(value, bool) or isinstance(value, float) and value.is_integer()
     raise NotImplementedError(f"type {kind}")
@@ -81,9 +84,11 @@ def _flaws(value: Any, schema: dict[str, Any], root: dict[str, Any], path: tuple
 
     if "$ref" in schema:
         yield from _flaws(value, root["$defs"][schema["$ref"].removeprefix("#/$defs/")], root, path)
-    if "type" in schema and not _is(value, schema["type"]):
-        yield Flaw(path, "wrong-type", f"{name} must be {_TYPES[schema['type']]}")
-        return
+    if "type" in schema:
+        kinds = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
+        if not any(_is(value, kind) for kind in kinds):
+            yield Flaw(path, "wrong-type", f"{name} must be {' or '.join(_TYPES[kind] for kind in kinds)}")
+            return
     if "const" in schema and not _same(value, schema["const"]):
         yield Flaw(path, "bad-value", f"{name} must be {json.dumps(schema['const'])}")
     if "enum" in schema and not any(_same(value, each) for each in schema["enum"]):

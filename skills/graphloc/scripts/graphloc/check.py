@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from graphloc.judge import Judge
 from graphloc.project import NARRATOR, Place, Problem, Project
 from graphloc.schema import suggest
+from graphloc.tokens import broken
+from graphloc.translations import FOLDER, Translations
 
 
 @dataclass
 class Report:
+    project: Project
     scenes: int = 0
     nodes: int = 0
     problems: list[Problem] = field(default_factory=list)
@@ -27,10 +32,11 @@ class Report:
         return len(self.problems) - self.errors
 
 
-def check(root: Path) -> Report:
+def check(root: Path, language: str | None = None) -> Report:
+    """language: look only at the translations into this one, because nobody should wait for a mistake in another."""
     project = Project.read(root)
     places = project.places()
-    report = Report(scenes=len(project.scenes), nodes=len(places))
+    report = Report(project, scenes=len(project.scenes), nodes=len(places))
     for document in (project.settings, *project.scenes):
         report.problems += document.problems
 
@@ -50,8 +56,10 @@ def check(root: Path) -> Report:
     if report.errors == 0:
         _look_for_unreachable(project, places, report)
         _look_for_unused(project, places, report)
+        _look_at_placeholders(project, places, report)
+        _check_translations(project, language, report)
     else:
-        report.skipped.append("unreachable lines and unused names, until the errors are gone")
+        report.skipped.append("unreachable lines, unused names, placeholders and translations, until the errors are gone")
 
     report.problems.sort(key=lambda problem: (problem.level, problem.file != project.settings.file, problem.file.name, problem.line or 0))
     return report
@@ -81,6 +89,12 @@ def _check_settings(project: Project, report: Report) -> None:
     source = settings.data.get("source_language") if settings.readable else None
     if isinstance(source, str) and source in languages:
         add("error", "source-is-target", f"`{source}` is the source language, so it can't be translated into", "languages", source)
+    patterns = settings.data.get("patterns") if settings.readable else None
+    for pattern in patterns if isinstance(patterns, list) else []:
+        try:
+            re.compile(pattern if isinstance(pattern, str) else "")
+        except re.error as error:
+            add("error", "bad-pattern", f"`{pattern}` isn't a regular expression: {error}", "patterns")
     glossary = settings.data.get("glossary") if settings.readable else None
     for term in glossary if isinstance(glossary, list) else []:
         translations = term.get("translations") if isinstance(term, dict) else None
@@ -178,3 +192,27 @@ def _look_for_unused(project: Project, places: list[Place], report: Report) -> N
             if name not in used:
                 line = project.settings.line(group, name)
                 report.problems.append(Problem("warning", code, f"no line uses `{name}`", project.settings.file, line))
+
+
+def _look_at_placeholders(project: Project, places: list[Place], report: Report) -> None:
+    for place in places:
+        for message in broken(place.node.text, project.settings.data["source_language"]) if place.node else ():
+            report.problems.append(Problem("warning", "broken-placeholder", message, place.scene.file, place.line, place.id))
+
+
+def _check_translations(project: Project, language: str | None, report: Report) -> None:
+    """Also finds what somebody has broken while correcting a text by hand."""
+    languages = project.setting("languages")
+    folders = sorted(each for each in (project.root / FOLDER).glob("*") if each.is_dir())
+    for folder in folders:
+        if folder.name not in languages:
+            report.problems.append(Problem("warning", "unknown-language", "isn't in languages, so nobody uses it", folder))
+        elif language in (None, folder.name):
+            translations = Translations(project, folder.name)
+            report.problems += translations.problems()
+            judge = Judge(project, folder.name)
+            for line in translations.lines.values():
+                # If the source text has changed, the translation doesn't have to fit it
+                for code, message in judge.rejections(line.node, line.entry.text) if line.entry and not line.stale else ():
+                    file, number = translations.where(line)
+                    report.problems.append(Problem("error", code, message, file, number, line.place.id))
