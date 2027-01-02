@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="token" content="{{token}}">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/page.js"></script>
+<title>graphloc</title>
+</head>
+<body data-view="map">
+<header>
+  <button id="back">← Map</button>
+  <h1 id="title">graphloc</h1>
+  <span id="state" role="status"></span>
+  <label id="beside" hidden><input type="checkbox"> <span></span></label>
+  <label>Language <select id="language"></select></label>
+</header>
+<section id="map" aria-label="Map of all conversations">
+  <canvas tabindex="0" aria-label="Map. Find a line with the search, or move with the arrow keys."></canvas>
+  <div class="find">
+    <input type="search" placeholder="Find a text, a person or an ID" aria-label="Find a text, a person or an ID">
+    <ul class="results"></ul>
+  </div>
+  <div class="legend" aria-label="Light up"></div>
+  <div class="zoom"><button data-zoom="in" aria-label="Closer">+</button><button data-zoom="out" aria-label="Further away">−</button><button data-zoom="all">All</button></div>
+  <div class="card" hidden></div>
+</section>
+<section id="play" tabindex="-1" hidden></section>
+</body>
+</html>

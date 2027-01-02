@@ -51,8 +51,8 @@ def asks(task: str, translations: Translations) -> Callable[[Line], bool]:
     # Who renames a line wouldn't want it translated again. `clean` takes the translation along
     renamed = {id(line) for _, line in translations.renamed()}
     if task == TRANSLATE:
-        return lambda line: line.open and id(line) not in renamed
-    unfinished = {line.place.scene.file for line in translations.lines.values() if line.open and id(line) not in renamed}
+        return lambda line: (line.open or line.fix is not None) and id(line) not in renamed
+    unfinished = {line.place.scene.file for line in translations.lines.values() if (line.open or line.fix) and id(line) not in renamed}
     return lambda line: (
         line.entry is not None and line.entry.status == TRANSLATED and not line.locked and line.place.scene.file not in unfinished
     )
@@ -177,6 +177,8 @@ class _Builder:
             "back_translation": entry.back_translation if entry and asked and self.task == REVIEW else None,
             "note": entry.note if entry else None,
             "flag": line.flag,
+            "fix": line.fix,
+            "fixed": entry.fixed if entry and asked else None,
             "next": self._ids(onward, known),
             "returns_to": self._ids([target for target in self.next[name] if target not in onward], known),
         })

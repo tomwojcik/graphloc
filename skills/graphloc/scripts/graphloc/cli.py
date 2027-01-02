@@ -6,6 +6,7 @@ import argparse
 import io
 import json
 import sys
+import webbrowser
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -15,9 +16,10 @@ from graphloc.apply import Remark, Unusable, apply, language_of
 from graphloc.check import Report, check
 from graphloc.files import write_text
 from graphloc.init import init
-from graphloc.project import SETTINGS, Problem, Project, find_root
+from graphloc.project import SETTINGS, Node, Problem, Project, find_root
+from graphloc.proofread import serve
 from graphloc.schema import suggest
-from graphloc.translations import Line, Translations
+from graphloc.translations import Changed, Line, Translations
 from graphloc.unreal import export, look_at_code
 
 FINE, PROBLEMS, WRONG_USE, NOTHING_LEFT = 0, 1, 2, 3
@@ -37,7 +39,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8")
     options = parse(arguments)
     try:
-        return int(options.run(options))
+        try:
+            return int(options.run(options))
+        except Changed as error:
+            raise Stop(PROBLEMS, f"{error}.") from error
     except Stop as stop:
         if options.json:
             _print_json({"ok": False, "message": str(stop)})
@@ -101,6 +106,15 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--scene", help="every line of this scene")
     command.add_argument("ids", nargs="*", help="or these lines")
     command.set_defaults(run=_mark)
+
+    command = commands.add_parser("proofread", parents=[common], help="open a page in the browser where a person reads and corrects",
+                                  description="Every change on the page is saved at once. It runs only on this computer, until you press Ctrl+C or "
+                                              "half an hour after the page was closed.")
+    command.add_argument("--lang", help="begin with this language, or with the source language (default: the first one in languages)")
+    command.add_argument("--scene", help="begin with this scene")
+    command.add_argument("--port", type=int, default=0, help="always the same address (default: any that is free)")
+    command.add_argument("--no-browser", action="store_true", help="only print the address")
+    command.set_defaults(run=_proofread)
 
     command = commands.add_parser("clean", parents=[common], help="delete translations whose line is gone, and keep those of renamed lines")
     command.add_argument("--lang", help="only this language")
@@ -203,11 +217,13 @@ def _status(options: argparse.Namespace) -> int:
     project = _sound(options, options.lang)
     found = [upkeep.status(Translations(project, language)) for language in ([options.lang] if options.lang else project.setting("languages"))]
     if options.json:
-        _print_json({"ok": True, "languages": {
+        _print_json({"ok": True, "source_to_fix": [{"id": node.id, "why": node.fix} for node in _source_to_fix(project)], "languages": {
             each.language: {
                 "lines": each.lines, "missing": each.missing, "stale": each.stale, "translated": each.translated, "reviewed": each.reviewed,
                 "locked": each.locked,
                 "flagged": [{"id": line.node.id, "why": line.flag} for line in each.flagged],
+                "to_fix": [{"id": line.node.id, "why": line.fix} for line in each.to_fix],
+                "fixed": [line.node.id for line in each.fixed],
                 "locked_but_source_changed": [line.node.id for line in each.locked_stale],
                 "context_changed": [line.node.id for line in each.context_changed],
                 "renamed": [{"from": leftover.id, "to": line.node.id} for leftover, line in each.renamed],
@@ -215,12 +231,17 @@ def _status(options: argparse.Namespace) -> int:
             } for each in found
         }})
         return FINE
+    for node in _source_to_fix(project):
+        print(f"{project.settings.data['source_language']}: change {node.id}: {_row(node.fix or '')}")
     for each in found:
         done = each.lines - each.missing - each.stale - len(each.locked_stale)
         print(f"{each.language}: {done} of {_count(each.lines, 'line')} up to date. {each.missing} missing, {each.stale} out of date, "
               f"{each.translated} without a second look, {each.reviewed} reviewed, {each.locked} locked")
         for line in each.flagged:
             print(f"  look at {line.node.id}: {line.flag}")
+        for line in each.to_fix:
+            print(f"  change {line.node.id}: {_row(line.fix or '')}")
+        _print_some("changed as asked, for a person to look at", [line.node.id for line in each.fixed])
         for line in each.locked_stale:
             old = line.entry.source if line.entry else ""
             print(f"  locked, but its source text has changed: {line.node.id}: {_short(old)} -> {_short(line.node.text)}")
@@ -229,6 +250,10 @@ def _status(options: argparse.Namespace) -> int:
             print(f"  renamed? {leftover.id} -> {line.node.id}. `clean` takes the translation along")
         _print_some("left over, `clean` deletes them", [leftover.id for leftover in each.leftovers])
     return FINE
+
+
+def _source_to_fix(project: Project) -> list[Node]:
+    return [place.node for place in project.places() if place.node and place.node.fix]
 
 
 def _next(options: argparse.Namespace) -> int:
@@ -341,6 +366,40 @@ def _mark(options: argparse.Namespace) -> int:
             print(f"not marked {line.node.id}: {why}")
         print(f"{_count(len(done), 'line')} marked as {options.what}")
     return PROBLEMS if refused else FINE
+
+
+def _proofread(options: argparse.Namespace) -> int:
+    project = _sound(options, None)
+    source, languages = project.settings.data["source_language"], list(project.setting("languages"))
+    language = options.lang or (languages[0] if languages else source)
+    if language not in (source, *languages):
+        raise Stop(WRONG_USE, f"`{language}` isn't in the languages of {SETTINGS}{suggest(language, languages)}")
+    _scene_or_stop(project, options.scene)
+    try:
+        server = serve(project.root, options.port)
+    except OSError as error:
+        raise Stop(PROBLEMS, f"Port {options.port} can't be used: {error.strerror or error}. Leave out --port to take a free one.") from error
+    address = f"http://127.0.0.1:{server.server_address[1]}/#{language}" + (f"/{options.scene}" if options.scene else "")
+    if options.json:
+        print(json.dumps({"ok": True, "address": address}), flush=True)
+    else:
+        print(f"{address}\nEvery change there is saved at once. To end it: Ctrl+C, or close the page and wait half an hour.", flush=True)
+    if not options.no_browser:
+        webbrowser.open(address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    server.server_close()
+    done = server.desk.done
+    if options.json:
+        print(json.dumps({name: [{"language": where, "id": line_id} for where, line_id in sorted(lines)]
+                          for name, lines in (("corrected", done.corrected), ("approved", done.approved), ("to_fix", done.asked))}))
+    else:
+        print(f"Corrected: {_count(len(done.corrected), 'line')}. Approved: {_count(len(done.approved), 'line')}. Left for the agent: {_count(len(done.asked), 'note')}.")
+        if done.corrected and project.setting("unreal"):
+            print("The game shows the corrections after `export`.")
+    return FINE
 
 
 def _clean(options: argparse.Namespace) -> int:

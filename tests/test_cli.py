@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -23,11 +24,18 @@ def skill(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return target
 
 
-def run(skill: Path, folder: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
-    environment = {name: value for name, value in os.environ.items() if name not in ("PYTHONUTF8", "PYTHONIOENCODING", "PYTHONPATH")}
+def environment() -> dict[str, str]:
+    kept = {name: value for name, value in os.environ.items() if name not in ("PYTHONUTF8", "PYTHONIOENCODING", "PYTHONPATH")}
+    return kept | {"PYTHONIOENCODING": "cp1250"}
+
+
+def command(skill: Path, *arguments: str) -> list[str]:
     # -S: without anything that is installed, so the standard library has to be enough
-    command = [sys.executable, "-S", str(skill / "scripts" / "run.py"), *arguments]
-    return subprocess.run(command, cwd=folder, env=environment | {"PYTHONIOENCODING": "cp1250"}, capture_output=True, timeout=60)
+    return [sys.executable, "-S", str(skill / "scripts" / "run.py"), *arguments]
+
+
+def run(skill: Path, folder: Path, *arguments: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(command(skill, *arguments), cwd=folder, env=environment(), capture_output=True, timeout=60)
 
 
 def test_from_nothing_to_a_sound_project(skill: Path, tmp_path: Path) -> None:
@@ -156,6 +164,8 @@ def test_a_game_whose_code_stays_as_it_is(skill: Path, write: Write) -> None:
     (["next", "--lang", "pl", "--review", "--context-changed"], 2, "not allowed with"),
     (["next", "--lang", "pl", "--redo", "miller_1"], 2, "did you mean `miller_01`?"),
     (["apply", "nothing.json"], 1, "can't be read"),
+    (["proofread", "--lang", "zh-hans"], 2, "did you mean `zh-Hans`?"),
+    (["proofread", "--scene", "miller"], 2, "There is no scene `miller`"),
     (["mark", "approved", "--lang", "pl"], 2, "Name either"),
     (["mark", "approved", "--lang", "pl", "miller_1"], 2, "did you mean `miller_01`?"),
     (["mark", "approved", "--lang", "pl", "miller_01"], 1, "has no translation yet"),
@@ -165,6 +175,31 @@ def test_what_goes_wrong_is_explained(skill: Path, tmp_path: Path, arguments: li
     result = run(skill, tmp_path, *arguments)
     assert result.returncode == code and message in (result.stdout + result.stderr).decode()
     assert b"Traceback" not in result.stderr
+
+
+def test_the_page_for_people(skill: Path, tmp_path: Path) -> None:
+    run(skill, tmp_path, "init")
+    started = subprocess.Popen(command(skill, "proofread", "--no-browser", "--json"), cwd=tmp_path, env=environment(), stdout=subprocess.PIPE)
+    try:
+        assert started.stdout
+        address = json.loads(started.stdout.readline())["address"]
+        assert address.endswith("/#pl")
+        with urllib.request.urlopen(address, timeout=10) as page:
+            assert b"<title>graphloc</title>" in page.read()
+        port = address.split(":")[2].split("/")[0]
+        taken = run(skill, tmp_path, "proofread", "--no-browser", "--port", port)
+        assert taken.returncode == 1 and b"Leave out --port" in taken.stderr
+    finally:
+        started.kill()
+        started.communicate()
+
+
+def test_notes_of_people_in_the_status(skill: Path, write: Write) -> None:
+    forge = scene()
+    forge["nodes"][0]["fix"] = "ruder"
+    root = write(settings(), forge)
+    assert b"en: change hello: ruder" in run(skill, root, "status").stdout
+    assert json.loads(run(skill, root, "status", "--json").stdout)["source_to_fix"] == [{"id": "hello", "why": "ruder"}]
 
 
 def test_no_work_on_a_broken_project(skill: Path, write: Write) -> None:

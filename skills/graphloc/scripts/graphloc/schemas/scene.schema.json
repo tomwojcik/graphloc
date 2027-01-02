@@ -36,6 +36,7 @@
         "speaker": {"description": "A key from characters, or narrator. Only ui does without.", "type": "string"},
         "listener": {"description": "Who is spoken to, if it isn't obvious. It changes the grammar in many languages.", "type": "string"},
         "text": {"$ref": "#/$defs/words"},
+        "fix": {"description": "What you want changed in this text. The agent changes it and takes this field away.", "$ref": "#/$defs/words"},
         "context": {"description": "A note for the translator.", "type": "string"},
         "requires": {"description": "Flags that must be true for this line. If one must be false, say so in the context.", "type": "array", "uniqueItems": true, "items": {"type": "string"}},
         "next": {"description": "What can follow. May lead into another scene. Without it the conversation ends here.", "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},

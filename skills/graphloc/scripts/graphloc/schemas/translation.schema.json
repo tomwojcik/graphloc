@@ -28,6 +28,8 @@
         "back_translation": {"description": "What the translation says, word for word, in the source language.", "type": "string"},
         "status": {"description": "translated: nobody has looked at it again. reviewed: the agent has. approved: you have, and it is locked.", "enum": ["translated", "reviewed", "approved"], "default": "translated"},
         "flag": {"description": "Why somebody has to look at this line.", "type": "string"},
+        "fix": {"description": "What you want changed. The agent does it the next time it translates.", "$ref": "#/$defs/words"},
+        "fixed": {"description": "What you wanted changed, and the agent has done it. Gone as soon as you approve the line.", "type": "string"},
         "note": {"description": "A remark of the agent.", "type": "string"},
         "context_hash": {"description": "Shows whether the notes around the line have changed since.", "type": "string"},
         "text_hash": {"description": "Shows whether somebody has corrected the text by hand since.", "type": "string"},

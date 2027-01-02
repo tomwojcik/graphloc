@@ -37,6 +37,8 @@ class Node:
     requires: tuple[str, ...] = ()
     next: tuple[str, ...] = ()
     max_length: int | None = None
+    fix: str | None = None
+    """What a person wants changed in the source text."""
 
     @staticmethod
     def read(data: dict[str, Any]) -> Node:
@@ -50,6 +52,7 @@ class Node:
             requires=tuple(data.get("requires", ())),
             next=tuple(data.get("next", ())),
             max_length=int(data["max_length"]) if "max_length" in data else None,
+            fix=data.get("fix"),
         )
 
 

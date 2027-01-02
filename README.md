@@ -33,7 +33,8 @@ Everything here is said to your agent, in the folder of your game.
 
 1. **"Set up graphloc here, with its example."** This creates the folder `loc` with a short conversation: a miller brings his sick daughter to a doctor.
 2. **"Translate the dialogue into Polish."** The agent goes through the scene, looks at its own work a second time, and tells you what it decided and what it isn't sure about.
-3. **Look at the result.** The translation is in `loc/translations/pl/miller_arrives.json`. The files for a game are in `loc/exports/unreal`: `Dialogue.csv` with the source texts, and `pl/Game.po` with the Polish. That folder is only for the example. In your own game they go to where Unreal looks for them.
+3. **"Let me proofread it."** A page opens in your browser. Click a line on the map, read the conversation like a play, correct a line, or write down what should change.
+4. **Look at the files.** The translation is in `loc/translations/pl/miller_arrives.json`. The files for a game are in `loc/exports/unreal`: `Dialogue.csv` with the source texts, and `pl/Game.po` with the Polish. That folder is only for the example. In your own game they go to where Unreal looks for them.
 
 Simplified Chinese is set up too. The agent adds other languages when you ask for them.
 
@@ -69,10 +70,27 @@ Read through the file afterwards. The translation can only be as good as what it
 
 Thanks to the line with `$schema`, your editor can complete and check these files. The schemas in `loc/schemas` explain every field.
 
+## Proofreading
+
+Say "Let me proofread the Polish", or run `python .claude/skills/graphloc/scripts/run.py proofread`. A page opens in your browser. It has two views:
+
+- **The map** shows every conversation at once, like a skill tree: each line is a dot, and arrows lead to what can follow. Search for a text, a person or an ID, point at a line to see what comes next, and click it to read. Approved lines light up, so you see what is left. Conversations whose names begin alike, such as `smith_asks` and `smith_buys`, lie together.
+- **The play** is for reading, line by line. Your notes (`scene` and `context`) are the narrator. Where the conversation can go another way, that way stands there in small, and a click takes it.
+
+In the play you can:
+
+- **Correct a text:** type over it. It is saved in the file at once, and the agent never overwrites it.
+- **Leave it to the agent:** press "Ask for a fix" and write what is wrong, such as "too polite for her". Then tell your agent: "Do the fixes in graphloc". The new text shows up on the page with your note beside it, and waits for your yes.
+- **Approve a line:** Ctrl+Enter, and you are at the next one. At the end you can approve all you have read.
+
+Choose the source language in the corner to correct your own texts in the same way. A text with a broken placeholder isn't saved, and the page says why. When you are done, say "Export it", so that the game gets your corrections.
+
+The page runs only on your computer. Somebody who proofreads for you needs a copy of your game's repository and Python, and sends you the changes through Git.
+
 ## When things change
 
 - **You change a text:** its translations are out of date, and the player reads the source text. Say "Bring the translations up to date". Only that line is done anew. If the text is in your C++ too, change it there as well.
-- **You correct a translation:** change `text` in the file in `loc/translations`. From then on nobody overwrites it. If its source text changes later, the agent asks you.
+- **You correct a translation:** on the page, or change `text` in the file in `loc/translations`. From then on nobody overwrites it. If its source text changes later, the agent asks you.
 - **You answer a question of the agent,** or want something said differently: just say so.
 - **You want to know how far it is:** "How far is the Polish?"
 

@@ -17,6 +17,13 @@ FOLDER = "translations"
 APPROVED, REVIEWED, TRANSLATED = "approved", "reviewed", "translated"
 
 
+class Changed(Exception):
+    """Somebody else has written a file after it was read."""
+
+    def __init__(self, file: Path) -> None:
+        super().__init__(f"{file.name} ({file.parent.name}) has been changed at the same moment by somebody else. Nothing of theirs was overwritten. Try again")
+
+
 def fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
 
@@ -43,6 +50,10 @@ class Entry:
     status: str | None = None
     """Missing if somebody has written the entry by hand."""
     flag: str | None = None
+    fix: str | None = None
+    """What a person wants changed. The agent does it."""
+    fixed: str | None = None
+    """The same, after the agent has done it and until a person has looked at it."""
     note: str | None = None
     context_hash: str | None = None
     text_hash: str | None = None
@@ -55,7 +66,8 @@ class Entry:
 
     @property
     def locked(self) -> bool:
-        return self.status == APPROVED or self.by_hand
+        """The agent leaves it alone. A wish gives an approved line back to the agent, also if somebody has typed it into the file."""
+        return self.by_hand or (self.status == APPROVED and self.fix is None)
 
     def written(self) -> dict[str, str]:
         return {each.name: getattr(self, each.name) for each in fields(self) if getattr(self, each.name) is not None}
@@ -93,6 +105,11 @@ class Line:
         """Who corrects a flagged line by hand has settled it."""
         return self.entry.flag if self.entry and not self.entry.by_hand else None
 
+    @property
+    def fix(self) -> str | None:
+        """Who then corrects the line by hand has done it."""
+        return self.entry.fix if self.entry and not self.entry.by_hand else None
+
 
 @dataclass
 class Leftover:
@@ -114,6 +131,8 @@ class Translations:
         self._home: dict[str, str] = {}
         """In which file a translation lies. It isn't the one of its scene if the line has moved."""
         self._touched: list[str] = []
+        self._known = {scene: document.text for scene, document in self.documents.items()}
+        """What each file says, as far as we know."""
 
         for place in project.places():
             if place.node:
@@ -198,15 +217,16 @@ class Translations:
 
     def _write(self, scene: str, entries: dict[str, dict[str, str]]) -> bool:
         file = self.folder / f"{scene}.json"
+        if (file.read_text(encoding="utf-8-sig") if file.exists() else None) != self._known.get(scene):
+            raise Changed(file)
         if not entries:
-            existed = file.exists()
             file.unlink(missing_ok=True)
-            return existed
+            return self._known.pop(scene, None) is not None
         text = json.dumps({
             "$schema": "../../schemas/translation.schema.json", "schema_version": 1, "scene": scene, "language": self.language, "entries": entries,
         }, indent=2, ensure_ascii=False) + "\n"
-        if scene in self.documents and self.documents[scene].text == text:
+        if self._known.get(scene) == text:
             return False
         write_text(file, text)
-        self.documents.pop(scene, None)
+        self._known[scene] = text
         return True

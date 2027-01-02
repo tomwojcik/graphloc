@@ -110,7 +110,7 @@ def _is_done(asked: dict[str, Any], packet: dict[str, Any], translations: Transl
     line = translations.lines.get(translations.project.full_id(asked["id"]))
     if line is None or line.locked:
         return True
-    if line.open or line.entry is None:
+    if line.open or line.fix or line.entry is None:
         return False
     if packet["task"] == REVIEW:
         return line.entry.status == REVIEWED
@@ -147,6 +147,8 @@ def _take(
         return reject("locked", "somebody has approved or corrected it in the meantime, so it stays")
     if text is None and line.entry is None:
         return reject("no-text", "has no translation yet, so it needs a `text`")
+    if line.fix and flag is None and text in (None, line.entry.text if line.entry else None):
+        return reject("not-fixed", f"somebody wants it changed: {line.fix}. Send another `text`, or say in `flag` why it should stay")
 
     final = text if text is not None else line.entry.text if line.entry else ""
     if problems := judge.rejections(line.node, final):
@@ -168,6 +170,7 @@ def _take(
         back_translation=(back if text is not None else old.back_translation if old else None) if wants_back else None,
         status=status,
         flag=flag if text is not None or flag else old.flag if old else None,
+        fixed=((old.fix if is_new else None) or old.fixed) if old else None,
         # It may say why the text is as it is, so it stays until somebody replaces it. An empty one takes it away
         note=(item["note"] or None) if "note" in item else old.note if old else None,
         # As the agent has seen it. If it has changed in the meantime, the line shows up as changed
